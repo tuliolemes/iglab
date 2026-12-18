@@ -46,6 +46,7 @@ const state = {
   heatShowPoints: true,
   heatShowThermal: true,
   heatData: null,
+  pr: { player: "", atSec: 20, result: "Todos", trails: true, hoverKey: null },
 
   // Utility data
   utilTypes: new Set(["smoke", "molotov", "flashbang", "he"]),
@@ -264,6 +265,31 @@ const UI_I18N = {
     ctx_coach: (team) => `<b>Modo O Professor (Meu Time):</b> analisando <b>${esc(team)}</b> para corrigir pontos fracos e reforçar o que funciona.`,
     ctx_anti: (team) => `<b>Modo Bad FalleN (Anti-Strat):</b> estudando <b>${esc(team)}</b> como adversário para explorar brechas e montar plano de jogo.`,
     all_matches: (n) => `Todas as partidas (${n})`,
+    hm_positions: "Posicionamento (Presença)",
+    hm_player_rounds: "Jogador por round",
+    hm_deaths: "Mortes sofridas",
+    hm_kills: "Abates realizados",
+    hm_first_kills: "Primeiro duelo",
+    hm_points: "Pontos",
+    hm_thermal: "Mapa Térmico",
+    hm_bars_title: "Concentração por Callout",
+    hm_table_title: "Eventos na Janela",
+    pr_player: "Jogador",
+    pr_moment: "Momento",
+    pr_result: "Resultado",
+    pr_won: "Ganhos",
+    pr_lost: "Perdidos",
+    pr_trails: "Caminho",
+    pr_hint: "Cada ponto é um round, com o jogador no segundo escolhido. Verde ganhou, vermelho perdeu, ✕ já tinha morrido. Clique para abrir o round.",
+    pr_bars_title: "Posição nesse momento",
+    pr_table_title: "Rounds",
+    pr_head: ["R", "Lado", "Onde", "Compra", "Resultado"],
+    pr_total: (n, alive, t) => `${n} rounds • ${alive} vivo${alive === 1 ? "" : "s"} aos ${t}`,
+    pr_dead_at: (s, k) => `Morreu aos ${s}s${k ? ` para ${k}` : ""}`,
+    pr_alive: (hp, w) => `Vivo • ${hp} HP${w ? ` • ${w}` : ""}`,
+    pr_empty: "Nenhum round com esses filtros.",
+    pr_open: "Clique para abrir o round no Replay 2D",
+    pr_buy: { pistol: "Pistol", eco: "Eco", force: "Force", full: "Completa" },
   },
   en: {
     tab_coach: "Coach & Anti-Strat",
@@ -339,6 +365,31 @@ const UI_I18N = {
     ctx_coach: (team) => `<b>The Professor Mode (My Team):</b> reviewing <b>${esc(team)}</b> to fix weaknesses and reinforce core strengths.`,
     ctx_anti: (team) => `<b>Bad FalleN Mode (Anti-Strat):</b> scouting <b>${esc(team)}</b> as opponent to exploit leaks and build a game plan.`,
     all_matches: (n) => `All matches (${n})`,
+    hm_positions: "Positioning (Presence)",
+    hm_player_rounds: "Player by round",
+    hm_deaths: "Deaths",
+    hm_kills: "Kills",
+    hm_first_kills: "Opening duels",
+    hm_points: "Points",
+    hm_thermal: "Heat",
+    hm_bars_title: "Callout Concentration",
+    hm_table_title: "Events in Window",
+    pr_player: "Player",
+    pr_moment: "Moment",
+    pr_result: "Result",
+    pr_won: "Won",
+    pr_lost: "Lost",
+    pr_trails: "Path",
+    pr_hint: "Each dot is one round, with the player at the chosen second. Green won, red lost, ✕ was already dead. Click to open the round.",
+    pr_bars_title: "Position at this moment",
+    pr_table_title: "Rounds",
+    pr_head: ["R", "Side", "Where", "Buy", "Result"],
+    pr_total: (n, alive, t) => `${n} rounds • ${alive} alive at ${t}`,
+    pr_dead_at: (s, k) => `Died at ${s}s${k ? ` to ${k}` : ""}`,
+    pr_alive: (hp, w) => `Alive • ${hp} HP${w ? ` • ${w}` : ""}`,
+    pr_empty: "No rounds match these filters.",
+    pr_open: "Click to open the round in 2D Replay",
+    pr_buy: { pistol: "Pistol", eco: "Eco", force: "Force", full: "Full buy" },
   },
 };
 
@@ -564,7 +615,7 @@ function syncPersonaTheme(persona) {
   const isBad = persona === "bad_fallen";
   state.perspective = isBad ? "adversario" : "meu_time";
   const dict = UI_I18N[state.lang] || UI_I18N.pt;
-  const avatarSrc = isBad ? "/static/assets/avatar-bad-fallen.jpg?v=2" : "/static/assets/avatar-professor.jpg?v=2";
+  const avatarSrc = isBad ? "/static/assets/avatar-bad-fallen.webp?v=3" : "/static/assets/avatar-professor.webp?v=3";
   document.body.classList.toggle("bad-fallen-mode", isBad);
   document.getElementById("brandPersonaTag").textContent = isBad ? dict.brand_bad : dict.brand_prof;
   document.getElementById("triggerLabel").textContent = isBad ? dict.trigger_bad : dict.trigger_prof;
@@ -1316,6 +1367,9 @@ function populateCs2PovPlayers() {
   sel.innerHTML = players
     .map((p) => `<option value="${esc(p.name)}">[${esc(p.side)}] ${esc(p.name)} (${esc(p.team)})</option>`)
     .join("");
+  if (state.cs2.activePlayer && players.some((p) => p.name === state.cs2.activePlayer)) {
+    sel.value = state.cs2.activePlayer;
+  }
 }
 
 function currentCs2Tick() {
@@ -2626,6 +2680,8 @@ function bindHeatmapControls() {
     });
   });
 
+  bindPlayerRoundsControls();
+
   document.getElementById("toggleHeatPoints").addEventListener("click", (e) => {
     state.heatShowPoints = !state.heatShowPoints;
     e.target.classList.toggle("active", state.heatShowPoints);
@@ -2640,6 +2696,13 @@ function bindHeatmapControls() {
 }
 
 async function loadHeatmapView() {
+  const isPr = state.heatMode === "player_rounds";
+  document.getElementById("playerRoundsControls").hidden = !isPr;
+  document.getElementById("heatToggleGroup").style.display = isPr ? "none" : "";
+  if (isPr) {
+    await loadPlayerRounds();
+    return;
+  }
   if (state.heatMode === "positions") {
     const q = new URLSearchParams({
       map_name: state.map,
@@ -2675,6 +2738,11 @@ async function loadHeatmapView() {
 }
 
 function renderHeatmapSidebar() {
+  const hd = UI_I18N[state.lang] || UI_I18N.pt;
+  document.getElementById("heatBarsTitle").textContent = hd.hm_bars_title;
+  document.getElementById("heatTableTitle").textContent = hd.hm_table_title;
+  document.getElementById("heatEventHead").innerHTML =
+    "<tr><th>R</th><th>s</th><th>Callout</th><th>Atacante → Vítima</th><th>Arma</th></tr>";
   const isPos = Boolean(state.heatData?.isPositions);
   const bars = state.heatData?.by_callout || [];
   const nRounds = state.heatData?.rounds_count || 0;
@@ -2737,6 +2805,11 @@ async function renderHeatmapCanvas() {
   const img = await getRadarImage(state.heatData?.radarUrl || currentMapObj().radar_url);
   drawRadarBase(ctx, img, 0.22);
 
+  if (state.heatData?.isPlayerRounds) {
+    drawPlayerRounds(ctx);
+    return;
+  }
+
   if (state.heatData?.isPositions) {
     const pts = state.heatData?.points || [];
     if (state.heatShowThermal) {
@@ -2765,6 +2838,258 @@ async function renderHeatmapCanvas() {
       ctx.restore();
     }
   }
+}
+
+/* ============================================================
+   HEATMAPS: JOGADOR POR ROUND (posicao num momento fixo de cada round)
+   ============================================================ */
+function fmtClock(sec) {
+  const s = Math.max(0, Math.round(sec));
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+}
+
+function prKey(r) {
+  return `${r.match_id}#${r.round_num}`;
+}
+
+function bindPlayerRoundsControls() {
+  const slider = document.getElementById("prMoment");
+  let timer = null;
+  slider.addEventListener("input", () => {
+    state.pr.atSec = Number(slider.value);
+    document.getElementById("prMomentVal").textContent = fmtClock(state.pr.atSec);
+    clearTimeout(timer);
+    timer = setTimeout(loadPlayerRounds, 140);
+  });
+
+  document.querySelectorAll("#prResultPills .pill").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      state.pr.result = btn.dataset.result;
+      document.querySelectorAll("#prResultPills .pill").forEach((b) => {
+        b.classList.remove("active", "active-danger");
+        if (b === btn) b.classList.add(state.pr.result === "lost" ? "active-danger" : "active");
+      });
+      await loadPlayerRounds();
+    });
+  });
+
+  document.getElementById("prToggleTrails").addEventListener("click", (e) => {
+    state.pr.trails = !state.pr.trails;
+    e.currentTarget.classList.toggle("active", state.pr.trails);
+    renderHeatmapCanvas();
+  });
+
+  document.getElementById("heatCanvas").addEventListener("click", (e) => {
+    if (!state.heatData?.isPlayerRounds) return;
+    const canvas = e.currentTarget;
+    const rect = canvas.getBoundingClientRect();
+    const mx = ((e.clientX - rect.left) / rect.width) * CANVAS_PX;
+    const my = ((e.clientY - rect.top) / rect.height) * CANVAS_PX;
+    let best = null;
+    let bestDist = 14;
+    for (const r of state.heatData.events || []) {
+      const d = Math.hypot(r.cx * SCALE - mx, r.cy * SCALE - my);
+      if (d < bestDist) {
+        bestDist = d;
+        best = r;
+      }
+    }
+    if (best) openPlayerRound(best);
+  });
+}
+
+async function loadPlayerRounds() {
+  const q = new URLSearchParams({
+    map_name: state.map,
+    team: state.team,
+    player: state.pr.player,
+    side: state.side,
+    buy_filter: state.buyFilter,
+    result: state.pr.result,
+    match_id: state.matchId,
+    at_sec: state.pr.atSec,
+    lang: state.lang,
+  });
+  const res = await fetch(`/api/player-rounds?${q}`);
+  const data = await res.json();
+  if (state.heatMode !== "player_rounds") return;
+  state.pr.player = data.player || "";
+  state.pr.hoverKey = null;
+  state.heatData = { ...data, events: data.rounds || [], isPlayerRounds: true, isPositions: false };
+  renderPlayerRoundsControls();
+  renderPlayerRoundsSidebar();
+  await renderHeatmapCanvas();
+}
+
+function renderPlayerRoundsControls() {
+  const d = UI_I18N[state.lang] || UI_I18N.pt;
+  const el = document.getElementById("prPlayerPills");
+  const players = state.heatData?.players || [];
+  el.innerHTML = players
+    .map((p) => `<button class="pill ${p === state.pr.player ? "active" : ""}" data-prplayer="${esc(p)}">${esc(p)}</button>`)
+    .join("");
+  el.querySelectorAll(".pill").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      state.pr.player = btn.dataset.prplayer;
+      await loadPlayerRounds();
+    });
+  });
+  document.getElementById("prMoment").value = state.pr.atSec;
+  document.getElementById("prMomentVal").textContent = fmtClock(state.pr.atSec);
+  document.getElementById("prHint").textContent = d.pr_hint;
+}
+
+function renderPlayerRoundsSidebar() {
+  const d = UI_I18N[state.lang] || UI_I18N.pt;
+  const rounds = state.heatData?.events || [];
+  const alive = rounds.filter((r) => r.alive);
+  const bars = state.heatData?.by_callout || [];
+
+  document.getElementById("heatBarsTitle").textContent = `${d.pr_bars_title} (${fmtClock(state.pr.atSec)})`;
+  document.getElementById("heatTableTitle").textContent = `${d.pr_table_title} • ${state.pr.player}`;
+  document.getElementById("heatTotalLabel").textContent = d.pr_total(rounds.length, alive.length, fmtClock(state.pr.atSec));
+
+  const maxC = bars[0]?.count || 1;
+  document.getElementById("heatCalloutBars").innerHTML = bars.length
+    ? bars
+        .slice(0, 10)
+        .map(
+          (b) => `
+          <div class="bar-row">
+            <div class="bar-row-top">
+              <span>${esc(b.callout)}</span>
+              <span class="mono">${b.count}/${alive.length}</span>
+            </div>
+            <div class="bar-track"><div class="bar-fill" style="width:${(b.count / maxC) * 100}%;"></div></div>
+          </div>`
+        )
+        .join("")
+    : `<div class="empty-state">${esc(d.pr_empty)}</div>`;
+
+  document.getElementById("heatEventHead").innerHTML = `<tr>${d.pr_head.map((h) => `<th>${esc(h)}</th>`).join("")}</tr>`;
+  const tbl = document.getElementById("heatEventTable");
+  tbl.innerHTML = rounds.length
+    ? rounds
+        .map((r) => {
+          const res = r.won ? `<span class="pr-won">${esc(d.pr_won)}</span>` : `<span class="pr-lost">${esc(d.pr_lost)}</span>`;
+          const where = r.alive
+            ? `<span class="callout-chip">${esc(r.callout)}</span>`
+            : `<span class="pr-dead">✕ ${esc(d.pr_dead_at(r.death_sec ?? r.sec, r.killer))}</span>`;
+          const buy = (d.pr_buy || {})[r.buy_type] || r.buy_type || "";
+          return `
+          <tr class="pr-row" data-prkey="${esc(prKey(r))}" title="${esc(d.pr_open)}">
+            <td class="mono">${r.round_num}</td>
+            <td><span class="${r.side === "CT" ? "kf-ct" : "kf-t"}">${esc(r.side)}</span></td>
+            <td>${where}</td>
+            <td>${esc(buy)}</td>
+            <td>${res}</td>
+          </tr>`;
+        })
+        .join("")
+    : `<tr><td colspan="5" class="empty-state">${esc(d.pr_empty)}</td></tr>`;
+
+  tbl.querySelectorAll(".pr-row").forEach((tr) => {
+    const r = rounds.find((x) => prKey(x) === tr.dataset.prkey);
+    tr.addEventListener("click", () => r && openPlayerRound(r));
+    tr.addEventListener("mouseenter", () => {
+      state.pr.hoverKey = tr.dataset.prkey;
+      renderHeatmapCanvas();
+    });
+    tr.addEventListener("mouseleave", () => {
+      state.pr.hoverKey = null;
+      renderHeatmapCanvas();
+    });
+  });
+}
+
+function drawPlayerRounds(ctx) {
+  const rounds = state.heatData?.events || [];
+  const hover = state.pr.hoverKey;
+  const colorOf = (r) => (r.won ? "#22c55e" : "#f43f5e");
+
+  if (state.pr.trails) {
+    for (const r of rounds) {
+      const pts = r.trail || [];
+      if (pts.length < 2) continue;
+      const isHover = hover === prKey(r);
+      ctx.save();
+      ctx.globalAlpha = hover ? (isHover ? 0.95 : 0.08) : 0.3;
+      ctx.strokeStyle = colorOf(r);
+      ctx.lineWidth = isHover ? 2.6 : 1.5;
+      ctx.lineJoin = "round";
+      ctx.beginPath();
+      ctx.moveTo(pts[0][0] * SCALE, pts[0][1] * SCALE);
+      for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i][0] * SCALE, pts[i][1] * SCALE);
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
+
+  // Desenha o round em destaque por ultimo para ficar por cima
+  const ordered = [...rounds].sort((a, b) => (prKey(a) === hover) - (prKey(b) === hover));
+  for (const r of ordered) {
+    const x = r.cx * SCALE;
+    const y = r.cy * SCALE;
+    const isHover = hover === prKey(r);
+    ctx.save();
+    ctx.globalAlpha = hover && !isHover ? 0.35 : 1;
+    if (r.alive) {
+      ctx.beginPath();
+      ctx.arc(x, y, isHover ? 11 : 9, 0, Math.PI * 2);
+      ctx.fillStyle = colorOf(r);
+      ctx.fill();
+      ctx.lineWidth = 1.6;
+      ctx.strokeStyle = "#07090f";
+      ctx.stroke();
+      ctx.fillStyle = "#07090f";
+      ctx.font = `700 ${isHover ? 11 : 10}px Inter, system-ui, sans-serif`;
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(String(r.round_num), x, y + 0.5);
+    } else {
+      const s = isHover ? 7 : 5.5;
+      ctx.strokeStyle = "#07090f";
+      ctx.lineWidth = 4.5;
+      ctx.beginPath();
+      ctx.moveTo(x - s, y - s); ctx.lineTo(x + s, y + s);
+      ctx.moveTo(x + s, y - s); ctx.lineTo(x - s, y + s);
+      ctx.stroke();
+      ctx.strokeStyle = colorOf(r);
+      ctx.lineWidth = 2.4;
+      ctx.stroke();
+      ctx.fillStyle = "#cbd5e1";
+      ctx.font = "700 10px Inter, system-ui, sans-serif";
+      ctx.textAlign = "left";
+      ctx.textBaseline = "middle";
+      ctx.fillText(String(r.round_num), x + s + 3, y);
+    }
+    ctx.restore();
+  }
+}
+
+function playerRoundTooltip(r) {
+  const d = UI_I18N[state.lang] || UI_I18N.pt;
+  const status = r.alive ? d.pr_alive(r.health, r.weapon) : d.pr_dead_at(r.death_sec ?? r.sec, r.killer);
+  const buy = (d.pr_buy || {})[r.buy_type] || r.buy_type || "";
+  return `
+    <div style="font-weight:700;margin-bottom:3px;">R${r.round_num} • ${esc(r.callout)}</div>
+    <div><span class="${r.side === "CT" ? "kf-ct" : "kf-t"}">${esc(r.side)}</span> • ${esc(buy)} • <span class="${r.won ? "pr-won" : "pr-lost"}">${esc(r.won ? d.pr_won : d.pr_lost)}</span></div>
+    <div style="color:#94a3b8;font-size:11px;">${esc(status)}</div>
+    <div style="color:#94a3b8;font-size:11px;margin-top:3px;">${esc(d.pr_open)}</div>`;
+}
+
+function openPlayerRound(r) {
+  // Abre o round no Replay 2D um pouco antes do momento escolhido, com a camera do CS2 no jogador
+  const target = r.alive ? state.pr.atSec : (r.death_sec ?? r.sec);
+  state.cs2.activePlayer = state.pr.player;
+  jumpToClipAction({
+    map_name: state.map,
+    match_id: r.match_id,
+    round_num: r.round_num,
+    seek_sec: Math.max(0, target - 3),
+    zoom_cx: r.cx,
+    zoom_cy: r.cy,
+  });
 }
 
 /* ============================================================
@@ -2965,10 +3290,18 @@ function bindCanvasTooltips() {
     "heatTooltip",
     () => state.heatData?.events || [],
     14,
-    (e) => `
+    (e) => state.heatData?.isPlayerRounds ? playerRoundTooltip(e) : `
       <div style="font-weight:700;margin-bottom:3px;">R${e.round_num} (${e.sec}s) • ${esc(e.callout)}</div>
       <div><span class="${e.attacker_side === "CT" ? "kf-ct" : "kf-t"}">${esc(e.attacker_name)}</span> → <span class="${e.victim_side === "CT" ? "kf-ct" : "kf-t"}">${esc(e.victim_name)}</span></div>
-      <div style="color:#94a3b8;font-size:11px;">Arma: ${esc(e.weapon)}${e.is_headshot ? " • Headshot 🎯" : ""}${e.is_first_kill ? " • First Kill" : ""}</div>`
+      <div style="color:#94a3b8;font-size:11px;">Arma: ${esc(e.weapon)}${e.is_headshot ? " • Headshot 🎯" : ""}${e.is_first_kill ? " • First Kill" : ""}</div>`,
+    (hit) => {
+      if (!state.heatData?.isPlayerRounds) return;
+      const key = hit ? prKey(hit) : null;
+      if (state.pr.hoverKey !== key) {
+        state.pr.hoverKey = key;
+        renderHeatmapCanvas();
+      }
+    }
   );
 
   attachPointTooltip(
@@ -3056,7 +3389,7 @@ async function sendCopilotQuestion(question) {
   const list = document.getElementById("copilotMessages");
   list.insertAdjacentHTML("beforeend", `<div class="msg msg-user">${esc(q)}</div>`);
   const isBadInit = state.copilotPersona === "bad_fallen";
-  const avSrc = isBadInit ? "/static/assets/avatar-bad-fallen.jpg?v=2" : "/static/assets/avatar-professor.jpg?v=2";
+  const avSrc = isBadInit ? "/static/assets/avatar-bad-fallen.webp?v=3" : "/static/assets/avatar-professor.webp?v=3";
   const loaderId = `loader_${Date.now()}`;
   list.insertAdjacentHTML(
     "beforeend",

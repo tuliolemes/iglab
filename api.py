@@ -753,6 +753,139 @@ def get_positions(
     }
 
 
+@app.get("/api/player-rounds")
+def get_player_rounds(
+    map_name: str,
+    team: str = "Todos",
+    player: str = "",
+    side: str = "Todos",
+    buy_filter: str = "Todos",
+    result: str = "Todos",
+    match_id: str = "all",
+    at_sec: float = Query(20, ge=0, le=180),
+    lang: str = "pt",
+) -> dict[str, Any]:
+    """Onde um jogador estava em um momento fixo de cada round, com o caminho ate ali."""
+    _require_db()
+    meta = load_map_meta(map_name)
+    if meta is None:
+        raise HTTPException(status_code=404, detail=f"Metadados não encontrados para {map_name}")
+
+    base_conds = ["p.map_name = ?"]
+    base_params: list[Any] = [map_name]
+    if match_id and match_id != "all":
+        base_conds.append("p.match_id = ?")
+        base_params.append(match_id)
+    if team != "Todos":
+        base_conds.append("p.team_name = ?")
+        base_params.append(team)
+
+    with duckdb.connect(str(DB_PATH), read_only=True) as con:
+        roster = con.execute(
+            f"""
+            SELECT p.player_name, COUNT(DISTINCT p.match_id || '-' || p.round_num) AS n_rounds
+            FROM player_ticks p
+            WHERE {' AND '.join(base_conds)}
+            GROUP BY p.player_name
+            ORDER BY p.player_name
+            """,
+            base_params,
+        ).df()
+        players = [str(n) for n in roster["player_name"].tolist()] if not roster.empty else []
+        if not player or player not in players:
+            player = players[0] if players else ""
+
+        conds = base_conds + ["p.player_name = ?", "p.round_time_sec <= ?", "p.x IS NOT NULL AND p.y IS NOT NULL", "p.health > 0"]
+        params = base_params + [player, at_sec + 0.5]
+        if side != "Todos":
+            conds.append("p.side = ?")
+            params.append(side)
+        if result == "won":
+            conds.append("r.winner_side = p.side")
+        elif result == "lost":
+            conds.append("r.winner_side <> p.side")
+        buy_clause = _buy_sql_clause(buy_filter, "p.side")
+
+        df = con.execute(
+            f"""
+            SELECT p.match_id, p.round_num, p.round_time_sec AS sec, p.side, p.x, p.y, p.callout,
+                   p.active_weapon, p.health,
+                   (r.winner_side = p.side) AS won,
+                   CASE WHEN p.side = 'CT' THEN r.ct_buy_type ELSE r.t_buy_type END AS buy_type
+            FROM player_ticks p
+            JOIN rounds r ON p.match_id = r.match_id AND p.round_num = r.round_num
+            WHERE {' AND '.join(conds)}
+              {buy_clause}
+            ORDER BY p.match_id, p.round_num, p.round_time_sec
+            """,
+            params,
+        ).df()
+
+        death_params: list[Any] = [map_name, player, at_sec + 0.5]
+        death_match = ""
+        if match_id and match_id != "all":
+            death_match = "AND k.match_id = ?"
+            death_params.append(match_id)
+        deaths_df = con.execute(
+            f"""
+            SELECT k.match_id, k.round_num, k.round_time_sec AS death_sec, k.attacker_name, k.weapon
+            FROM kills k
+            WHERE k.map_name = ? AND k.victim_name = ? AND k.round_time_sec <= ?
+              AND k.is_post_round = FALSE {death_match}
+            """,
+            death_params,
+        ).df()
+    deaths = {
+        (str(d["match_id"]), int(d["round_num"])): d
+        for d in (deaths_df.to_dict("records") if not deaths_df.empty else [])
+    }
+
+    rounds_out: list[dict[str, Any]] = []
+    by_callout: dict[str, int] = {}
+    if not df.empty:
+        for (mid, rnum), g in df.groupby(["match_id", "round_num"], sort=True):
+            last = g.iloc[-1]
+            death = deaths.get((str(mid), int(rnum)))
+            # Amostras a 2 Hz: se a ultima posicao viva ficou mais de 1s antes do momento, ele ja tinha morrido
+            alive = death is None and bool(float(last["sec"]) >= at_sec - 1.0)
+            cx, cy = _world_to_canvas(float(last["x"]), float(last["y"]), meta)
+            trail_cx = ((g["x"] - meta["pos_x"]) / meta["scale"]).round(1).tolist()
+            trail_cy = ((meta["pos_y"] - g["y"]) / meta["scale"]).round(1).tolist()
+            callout = localize_callout(str(last["callout"]), lang)
+            rounds_out.append(
+                {
+                    "match_id": str(mid),
+                    "round_num": int(rnum),
+                    "sec": round(float(last["sec"]), 1),
+                    "side": str(last["side"]),
+                    "won": bool(last["won"]),
+                    "alive": alive,
+                    "buy_type": None if pd.isna(last["buy_type"]) else str(last["buy_type"]),
+                    "weapon": None if pd.isna(last["active_weapon"]) else str(last["active_weapon"]),
+                    "health": int(last["health"]),
+                    "callout": callout,
+                    "death_sec": round(float(death["death_sec"]), 1) if death is not None else None,
+                    "killer": str(death["attacker_name"]) if death is not None else None,
+                    "death_weapon": str(death["weapon"]) if death is not None else None,
+                    "cx": cx,
+                    "cy": cy,
+                    "trail": [[a, b] for a, b in zip(trail_cx, trail_cy)],
+                }
+            )
+            if alive:
+                by_callout[callout] = by_callout.get(callout, 0) + 1
+
+    callout_summary = [{"callout": k, "count": v} for k, v in sorted(by_callout.items(), key=lambda kv: kv[1], reverse=True)]
+    return {
+        "player": player,
+        "players": players,
+        "at_sec": at_sec,
+        "rounds": rounds_out,
+        "by_callout": callout_summary,
+        "radarUrl": f"/maps/{map_name}.png",
+    }
+
+
 @app.get("/api/utility")
 def get_utility(
     map_name: str,

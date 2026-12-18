@@ -32,7 +32,7 @@
         <button class="pill" data-lang="en">EN</button>
       </div>
       <button class="copilot-trigger" id="openCopilotBtn">
-        <img class="avatar-sm" id="triggerAvatar" src="/static/assets/avatar-professor.jpg?v=2" alt="O Professor" />
+        <img class="avatar-sm" id="triggerAvatar" src="/static/assets/avatar-professor.webp?v=3" alt="O Professor" />
         <span id="triggerLabel">Chamar O Professor</span>
       </button>
     </div>
@@ -442,15 +442,36 @@
         <div class="card">
           <div class="card-header">
             <div class="pill-group" id="heatModePills">
-              <button class="pill active" data-hmode="positions">Posicionamento (Presença)</button>
-              <button class="pill" data-hmode="deaths">Mortes sofridas</button>
-              <button class="pill" data-hmode="kills">Abates realizados</button>
-              <button class="pill" data-hmode="first_kills">Opening Duels (1st Kill)</button>
+              <button class="pill active" data-hmode="positions" data-i18n="hm_positions">Posicionamento (Presença)</button>
+              <button class="pill" data-hmode="player_rounds" data-i18n="hm_player_rounds">Jogador por round</button>
+              <button class="pill" data-hmode="deaths" data-i18n="hm_deaths">Mortes sofridas</button>
+              <button class="pill" data-hmode="kills" data-i18n="hm_kills">Abates realizados</button>
+              <button class="pill" data-hmode="first_kills" data-i18n="hm_first_kills">Opening Duels (1st Kill)</button>
             </div>
-            <div class="pill-group">
-              <button class="pill active" id="toggleHeatPoints">Pontos</button>
-              <button class="pill active" id="toggleHeatThermal">Mapa Térmico</button>
+            <div class="pill-group" id="heatToggleGroup">
+              <button class="pill active" id="toggleHeatPoints" data-i18n="hm_points">Pontos</button>
+              <button class="pill active" id="toggleHeatThermal" data-i18n="hm_thermal">Mapa Térmico</button>
             </div>
+          </div>
+
+          <div class="pr-controls" id="playerRoundsControls" hidden>
+            <div class="pr-row">
+              <span class="filter-label" data-i18n="pr_player">Jogador</span>
+              <div class="pill-group" id="prPlayerPills"></div>
+            </div>
+            <div class="pr-row">
+              <span class="filter-label" data-i18n="pr_moment">Momento</span>
+              <input type="range" id="prMoment" min="0" max="115" step="1" value="20" />
+              <span class="pr-moment-val mono" id="prMomentVal">0:20</span>
+              <span class="filter-label" style="margin-left:10px;" data-i18n="pr_result">Resultado</span>
+              <div class="pill-group" id="prResultPills">
+                <button class="pill active" data-result="Todos" data-i18n="all">Todos</button>
+                <button class="pill" data-result="won" data-i18n="pr_won">Ganhos</button>
+                <button class="pill" data-result="lost" data-i18n="pr_lost">Perdidos</button>
+              </div>
+              <button class="pill active" id="prToggleTrails" data-i18n="pr_trails">Caminho</button>
+            </div>
+            <div class="pr-hint" id="prHint"></div>
           </div>
 
           <div class="radar-stage" id="heatRadarStage">
@@ -462,7 +483,7 @@
         <div>
           <div class="card">
             <div class="card-header">
-              <div class="card-title">Concentração por Callout</div>
+              <div class="card-title" id="heatBarsTitle">Concentração por Callout</div>
               <span class="card-sub" id="heatTotalLabel">0 eventos</span>
             </div>
             <div class="bar-list" id="heatCalloutBars"></div>
@@ -470,11 +491,11 @@
 
           <div class="card">
             <div class="card-header">
-              <div class="card-title">Eventos na Janela</div>
+              <div class="card-title" id="heatTableTitle">Eventos na Janela</div>
             </div>
             <div class="scroll-box">
               <table class="data-table">
-                <thead>
+                <thead id="heatEventHead">
                   <tr><th>R</th><th>s</th><th>Callout</th><th>Atacante → Vítima</th><th>Arma</th></tr>
                 </thead>
                 <tbody id="heatEventTable"></tbody>
@@ -541,7 +562,7 @@
   <aside class="copilot-drawer" id="copilotDrawer">
     <div class="drawer-header">
       <div style="display:flex;align-items:center;gap:11px;">
-        <img class="avatar-lg" id="drawerAvatar" src="/static/assets/avatar-professor.jpg?v=2" alt="Avatar" />
+        <img class="avatar-lg" id="drawerAvatar" src="/static/assets/avatar-professor.webp?v=3" alt="Avatar" />
         <div class="drawer-title-wrap">
           <span class="drawer-title" id="drawerTitle">IGLab | O Professor</span>
           <span class="drawer-sub" data-i18n="drawer_sub">Assistente Tático • 100% Privado</span>
@@ -573,7 +594,7 @@
 
     <div class="drawer-messages" id="copilotMessages">
       <div class="msg-ai-wrap">
-        <img class="msg-avatar" src="/static/assets/avatar-professor.jpg?v=2" alt="O Professor" />
+        <img class="msg-avatar" src="/static/assets/avatar-professor.webp?v=3" alt="O Professor" />
         <div class="msg msg-ai" style="flex:1;" id="welcomeAiMsg">
           <b>Presente!</b> Pergunte direto o que quer ver que eu respondo no ponto e ja separo os clipes no <b>Replay 2D</b>.
         </div>
