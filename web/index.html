@@ -1,0 +1,592 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>IGLab | CS2 Tactical Intelligence</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <!-- TOP BAR -->
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-mark">IG</div>
+      <span class="brand-name">IGLab</span>
+      <span class="brand-tag" id="brandPersonaTag">O PROFESSOR</span>
+    </div>
+
+    <nav class="nav-tabs" id="navTabs">
+      <button class="nav-tab active" data-view="coach"><span class="tab-dot"></span><span data-i18n="tab_coach">Coach & Anti-Strat</span></button>
+      <button class="nav-tab" data-view="dossier"><span class="tab-dot"></span><span data-i18n="tab_dossier">Dossiê Pré-Jogo</span></button>
+      <button class="nav-tab" data-view="replay"><span class="tab-dot"></span><span data-i18n="tab_replay">Replay 2D</span></button>
+      <button class="nav-tab" data-view="heatmaps"><span class="tab-dot"></span><span data-i18n="tab_heatmaps">Heatmaps</span></button>
+      <button class="nav-tab" data-view="utility"><span class="tab-dot"></span><span data-i18n="tab_utility">Granadas</span></button>
+    </nav>
+
+    <div style="display:flex;align-items:center;gap:10px;">
+      <div class="pill-group" id="langPills">
+        <button class="pill active" data-lang="pt">PT-BR</button>
+        <button class="pill" data-lang="en">EN</button>
+      </div>
+      <button class="copilot-trigger" id="openCopilotBtn">
+        <img class="avatar-sm" id="triggerAvatar" src="/static/assets/avatar-professor.jpg?v=2" alt="O Professor" />
+        <span id="triggerLabel">Chamar O Professor</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- GLOBAL FILTER RIBBON -->
+  <section class="filter-ribbon">
+    <div class="filter-group">
+      <span class="filter-label" data-i18n="lbl_match">Partida</span>
+      <select class="match-select" id="matchSelect"></select>
+
+      <span class="filter-label" style="margin-left:6px;" data-i18n="lbl_map">Mapa</span>
+      <div class="pill-group" id="mapPills"></div>
+
+      <span class="filter-label" style="margin-left:6px;" data-i18n="lbl_team">Time</span>
+      <div class="pill-group" id="teamPills"></div>
+
+      <span class="filter-label" style="margin-left:6px;" data-i18n="lbl_side">Lado</span>
+      <div class="pill-group" id="sidePills">
+        <button class="pill active" data-side="Todos" data-i18n="all">Todos</button>
+        <button class="pill" data-side="CT">CT</button>
+        <button class="pill" data-side="T">T</button>
+      </div>
+    </div>
+
+    <div class="filter-group">
+      <span class="filter-label" data-i18n="lbl_econ">Economia</span>
+      <div class="pill-group" id="buyPills">
+        <button class="pill active" data-buy="Todos" data-i18n="all">Todos</button>
+        <button class="pill" data-buy="gun_rounds">Gun Rounds</button>
+        <button class="pill" data-buy="pistol">Pistol</button>
+        <button class="pill" data-buy="eco_force">Eco/Force</button>
+      </div>
+
+      <span class="filter-label" style="margin-left:6px;" data-i18n="lbl_window">Janela</span>
+      <div class="pill-group" id="windowPills">
+        <button class="pill active" data-min="0" data-max="30">0-30s</button>
+        <button class="pill" data-min="0" data-max="60">0-60s</button>
+        <button class="pill" data-min="0" data-max="160" data-i18n="full_round">Round Inteiro</button>
+      </div>
+
+      <span class="filter-label" style="margin-left:6px;" data-i18n="lbl_mode">Modo</span>
+      <div class="pill-group" id="modePills">
+        <button class="pill active" data-persp="meu_time" data-i18n="mode_coach">O Professor (Meu Time)</button>
+        <button class="pill" data-persp="adversario" data-i18n="mode_anti">Bad FalleN (Anti-Strat)</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- CLEAR MODE & MATCH CONTEXT BAR -->
+  <div class="mode-context-bar" id="modeContextBar">
+    <span id="modeContextText"></span>
+    <span class="status-chip"><span class="status-dot"></span><span id="dbStatus">Carregando...</span></span>
+  </div>
+
+  <!-- MAIN WORKSPACE -->
+  <main class="app-main">
+
+    <!-- VIEW 1: COACH & ANTI-STRAT -->
+    <section class="view-panel active" id="view-coach">
+      <div class="kpi-strip" id="kpiStrip"></div>
+
+      <div class="two-col">
+        <div>
+          <div class="card">
+            <div class="card-header">
+              <div class="card-title">Playbook Tático Automático</div>
+              <span class="card-sub" id="coachModeSubtitle">Pontos críticos a trabalhar e pilares a reforçar</span>
+            </div>
+            <div class="insight-list" id="insightList"></div>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <div class="card-title">Impacto & Abertura por Jogador</div>
+              <span class="card-sub">Ordenado por saldo de Opening Duels (FK − FD)</span>
+            </div>
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Jogador</th>
+                  <th>K / D</th>
+                  <th>K/D</th>
+                  <th>FK / FD</th>
+                  <th>Saldo</th>
+                  <th>S/ Trade</th>
+                  <th>Zona Principal</th>
+                </tr>
+              </thead>
+              <tbody id="playerTableBody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div>
+          <div class="card">
+            <div class="card-header">
+              <div class="card-title">Mapa de Força vs Vulnerabilidade por Callout</div>
+              <span class="card-sub">Passe o mouse nas zonas • Vermelho = vulnerável, Verde = domínio</span>
+            </div>
+            <div class="radar-stage" id="coachRadarStage">
+              <canvas id="coachCanvas" width="768" height="768"></canvas>
+              <div class="canvas-tooltip" id="coachTooltip"></div>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <div class="card-title">Detalhamento por Callout</div>
+              <span class="card-sub" id="calloutCountLabel">—</span>
+            </div>
+            <div class="scroll-box">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>Callout</th>
+                    <th>Duelos</th>
+                    <th>K/D</th>
+                    <th>1st D</th>
+                    <th>Duel WR</th>
+                    <th>Tempo</th>
+                  </tr>
+                </thead>
+                <tbody id="calloutTableBody"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- VIEW 1.5: DOSSIÊ PRÉ-JOGO (ONE-PAGER) -->
+    <section class="view-panel" id="view-dossier">
+      <div class="dossier-header">
+        <div>
+          <div class="dossier-title" id="dossierTitle">Dossiê Pré-Jogo</div>
+          <div class="dossier-sub" id="dossierSub">Resumo executivo de 1 folha pronto para a reunião tática</div>
+        </div>
+        <button class="play-btn" id="exportPdfBtn" style="min-width:auto;" data-i18n="export_pdf">🖨️ Abrir PDF A4 Paisagem</button>
+      </div>
+
+      <div class="kpi-strip" id="dossierKpiStrip"></div>
+
+      <div class="dossier-grid-3">
+        <div class="card" style="margin-bottom:0;">
+          <div class="card-header">
+            <div class="card-title">Gatilhos Táticos (Se → Então)</div>
+          </div>
+          <div id="dossierRules"></div>
+        </div>
+
+        <div class="card" style="margin-bottom:0;">
+          <div class="card-header">
+            <div class="card-title">Formação Padrão (aos 20s)</div>
+            <span class="card-sub">Média de jogadores por zona</span>
+          </div>
+          <div class="bar-list" id="dossierDefaultBars"></div>
+        </div>
+
+        <div class="card" style="margin-bottom:0;">
+          <div class="card-header">
+            <div class="card-title">Relógio de Granadas (0–35s)</div>
+            <span class="card-sub">Pontos e timings fixos</span>
+          </div>
+          <table class="data-table">
+            <thead><tr><th>Posição</th><th>Granada</th><th>Qtd</th><th>Média</th></tr></thead>
+            <tbody id="dossierNadeClock"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <div class="card-title">Alvos do Mapa & Raio-X Individual</div>
+          <span class="card-sub">ADR real, dano de granada por round e impacto de flashes</span>
+        </div>
+        <div class="target-duo" id="dossierTargets"></div>
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Jogador</th>
+              <th>ADR</th>
+              <th>K / D</th>
+              <th>K/D</th>
+              <th>FK / FD</th>
+              <th>Sem Trade</th>
+              <th>Dano Granada/R</th>
+              <th>Inimigos Cegos</th>
+              <th>Teamflash</th>
+            </tr>
+          </thead>
+          <tbody id="dossierRosterTable"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- VIEW 2: 2D REPLAY (60 FPS) -->
+    <section class="view-panel" id="view-replay">
+      <div class="cinema-grid">
+        <div class="card">
+          <div class="replay-hud">
+            <div class="hud-team">
+              <span class="hud-team-name kf-ct" id="hudCtName">CT</span>
+              <div class="pips" id="hudCtPips"></div>
+            </div>
+            <div class="hud-clock-box">
+              <div class="hud-clock" id="hudClock">00:00.0</div>
+              <div class="hud-round-sub" id="hudRoundMeta">Selecione um round</div>
+            </div>
+            <div class="hud-team right">
+              <div class="pips" id="hudTPips"></div>
+              <span class="hud-team-name kf-t" id="hudTName">T</span>
+            </div>
+          </div>
+
+          <div class="draw-bar">
+            <div class="pill-group" id="drawToolPills">
+              <button class="pill active" data-dtool="pan">✋ Navegar</button>
+              <button class="pill" data-dtool="arrow">↗ Seta</button>
+              <button class="pill" data-dtool="pen">✏️ Pincel</button>
+              <button class="pill" data-dtool="circle">⭕ Círculo</button>
+            </div>
+            <div style="display:flex;align-items:center;gap:8px;">
+              <button class="color-swatch active" data-dcolor="#38bdf8" style="background:#38bdf8;" title="Ciano"></button>
+              <button class="color-swatch" data-dcolor="#f59e0b" style="background:#f59e0b;" title="Âmbar"></button>
+              <button class="color-swatch" data-dcolor="#f43f5e" style="background:#f43f5e;" title="Vermelho"></button>
+              <button class="color-swatch" data-dcolor="#10b981" style="background:#10b981;" title="Verde"></button>
+              <button class="pill" id="drawUndoBtn" style="border:1px solid var(--border);">↩ Desfazer</button>
+              <button class="pill" id="drawClearBtn" style="border:1px solid var(--border);">🗑️ Limpar</button>
+            </div>
+          </div>
+
+          <div class="radar-stage" id="replayRadarStage">
+            <canvas id="replayCanvas" width="768" height="768"></canvas>
+            <div class="ghost-hud-badge" id="ghostHudBadge" style="display:none;">
+              <span id="ghostHudText"></span>
+              <button class="ghost-clear-x" id="ghostHudClear" title="Limpar Ghost">✕</button>
+            </div>
+            <button class="radar-overlay-btn" id="resetZoomBtn">Resetar Zoom</button>
+          </div>
+
+          <div class="replay-controls">
+            <div class="timeline-row">
+              <button class="play-btn" id="replayPlayBtn">▶ Play</button>
+              <div class="scrubber-wrap">
+                <div class="timeline-markers" id="timelineMarkers"></div>
+                <input type="range" id="replayScrubber" min="0" max="100" step="0.05" value="0" />
+              </div>
+              <button class="pill" id="replayResetBtn" style="border:1px solid var(--border);">↺</button>
+            </div>
+
+            <div class="replay-toolbar">
+              <div class="pill-group" id="speedPills">
+                <button class="pill" data-speed="0.5">0.5x</button>
+                <button class="pill active" data-speed="1">1x</button>
+                <button class="pill" data-speed="2">2x</button>
+                <button class="pill" data-speed="4">4x</button>
+              </div>
+              <div class="pill-group" id="layerPills">
+                <button class="pill active" data-layer="fov">Mira</button>
+                <button class="pill active" data-layer="trails">Rastros</button>
+                <button class="pill active" data-layer="pathsAhead" data-i18n="layer_paths_ahead">Rota Futura</button>
+                <button class="pill active" data-layer="names">Nomes</button>
+                <button class="pill active" data-layer="utility">Granadas</button>
+                <button class="pill active" data-layer="killLines">Linhas</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div>
+          <div class="card">
+            <div class="card-header">
+              <div class="card-title">Rounds da Partida</div>
+              <span class="card-sub">Barra azul = CT • Âmbar = T</span>
+            </div>
+            <div class="round-grid" id="roundGrid"></div>
+          </div>
+
+          <div class="card">
+            <div class="card-header" style="margin-bottom:10px;">
+              <div class="pill-group" id="replayRightTabs">
+                <button class="pill active" data-rtab="killfeed" data-i18n="sim_tab_kf">Kill Feed</button>
+                <button class="pill" data-rtab="similar"><span data-i18n="sim_tab_plays">Jogadas Similares</span> <span class="sim-tab-count" id="simCountBadge">0</span></button>
+                <button class="pill" data-rtab="video" data-i18n="vid_tab">Vídeo / POV</button>
+              </div>
+              <span class="card-sub" id="replayRightSub">Clique em um lance para pular (-2s)</span>
+            </div>
+
+            <div id="replayKillFeedPane">
+              <div class="killfeed-list" id="replayKillFeed"></div>
+            </div>
+
+            <div id="replaySimilarPane" style="display:none;">
+              <div class="sim-cat-row">
+                <div class="pill-group" id="simCategoryPills">
+                  <button class="pill active" data-scat="opening" data-i18n="sim_cat_opening">Abertura</button>
+                  <button class="pill" data-scat="execute" data-i18n="sim_cat_execute">Execução</button>
+                  <button class="pill" data-scat="defense" data-i18n="sim_cat_defense">Defesa</button>
+                  <button class="pill" data-scat="retake" data-i18n="sim_cat_retake">Retake</button>
+                </div>
+              </div>
+              <div class="sim-controls">
+                <div class="pill-group" id="simSidePills">
+                  <button class="pill active" data-sside="T" data-i18n="sim_side_t">Ataque (T)</button>
+                  <button class="pill" data-sside="CT" data-i18n="sim_side_ct">Defesa (CT)</button>
+                </div>
+                <div class="pill-group" id="simScopePills">
+                  <button class="pill active" data-sscope="all" data-i18n="sim_scope_all">Todos</button>
+                  <button class="pill" data-sscope="same_team" data-i18n="sim_scope_same">Mesmo time</button>
+                  <button class="pill" data-sscope="other_teams" data-i18n="sim_scope_other">Outros times</button>
+                </div>
+              </div>
+              <div class="sim-summary-bar" id="simSummaryBar"></div>
+              <div class="sim-list" id="similarPlaysList"></div>
+            </div>
+
+            <div id="replayVideoPane" style="display:none;">
+              <!-- LIVE CS2 NETCON + 60 FPS WINDOW MIRROR -->
+              <div class="cs2-live-bar">
+                <div class="cs2-status-pill" id="cs2StatusPill">
+                  <span class="cs2-dot" id="cs2StatusDot"></span>
+                  <span id="cs2StatusText" data-i18n="cs2_offline">CS2 Offline</span>
+                </div>
+                <div style="display:flex;gap:5px;flex-wrap:wrap;">
+                  <button class="sim-btn" style="flex:0 0 auto;" id="cs2ConnectBtn" data-i18n="cs2_connect">🔌 Conectar CS2</button>
+                  <button class="sim-btn" style="flex:0 0 auto;" id="cs2LoadDemoBtn" data-i18n="cs2_load_demo">▶ Carregar Demo</button>
+                  <button class="sim-btn" style="flex:0 0 auto;" id="cs2MirrorBtn" data-i18n="cs2_mirror_on">📺 Espelhar CS2</button>
+                  <button class="sim-btn" style="flex:0 0 auto;" id="cs2SplitBtn" title="Expandir lado a lado 50/50">↔ 50/50</button>
+                </div>
+              </div>
+
+              <div class="vod-stage" id="vodStage">
+                <div class="vod-placeholder" id="vodPlaceholder" data-i18n="cs2_placeholder">
+                  Clique em "📺 Espelhar CS2" e selecione a janela do CS2 para ver o video em 60 FPS lado a lado com o Radar 2D.
+                </div>
+                <video id="cs2LiveStream" autoplay playsinline muted style="display:none;width:100%;height:100%;object-fit:contain;background:#000;"></video>
+                <video id="vodLocalPlayer" controls style="display:none;width:100%;height:100%;border-radius:8px;background:#000;"></video>
+                <iframe id="vodYoutubeFrame" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen style="display:none;width:100%;height:100%;border:0;border-radius:8px;"></iframe>
+              </div>
+
+              <!-- 10-PLAYER POV SWITCHER -->
+              <div class="cs2-pov-header">
+                <span class="cs2-pov-title" data-i18n="cs2_players_title">🎥 Trocar POV dos Jogadores (ou clique no Radar 2D)</span>
+                <label class="cs2-autosync-lbl">
+                  <input type="checkbox" id="cs2AutoSyncChk" checked />
+                  <span data-i18n="cs2_autosync">Auto-Sync</span>
+                </label>
+              </div>
+              <div class="cs2-player-grid" id="cs2PlayerGrid"></div>
+
+              <!-- CAMERA & TICK CONTROLS -->
+              <div class="cs2-cam-bar">
+                <button class="sim-btn" data-cs2cam="in_eye">👁️ 1ª Pessoa</button>
+                <button class="sim-btn" data-cs2cam="free">🎥 Livre</button>
+                <button class="sim-btn" data-cs2cam="xray_on">🩻 X-Ray ON</button>
+                <button class="sim-btn" data-cs2cam="xray_off">X-Ray OFF</button>
+                <button class="sim-btn" id="cs2ResyncTickBtn">⏩ Sync Tick</button>
+              </div>
+
+              <!-- 1-TIME STEAM LAUNCH OPTIONS GUIDE (AUTO-HIDES WHEN CONNECTED) -->
+              <div class="cs2-setup-box" id="cs2SetupBox">
+                <div class="cs2-setup-head">
+                  <span data-i18n="cs2_setup_title">⚙️ Configuracao no CS2 Windows (Steam → Propriedades → DLC Workshop Tools + Inicializacao)</span>
+                  <button class="sim-btn" style="flex:0 0 auto;padding:3px 8px;" id="copySteamFlagsBtn">📋 Copiar</button>
+                </div>
+                <code class="cs2-flags-code" id="cs2FlagsCode">-tools -insecure -netconport 2121 -windowed -w 1280 -h 720</code>
+                <div class="cs2-pov-hint" style="margin-top:5px;" id="cs2SetupStatusMsg">
+                  No Windows, o CS2 precisa da DLC gratuita Workshop Tools + <b>-tools -insecure</b> para abrir a porta 2121 (remova ao jogar partidas oficiais).
+                </div>
+              </div>
+
+              <!-- COLLAPSIBLE ALTERNATIVE: YOUTUBE / MP4 VOD OR MANUAL CONSOLE -->
+              <details class="cs2-alt-details">
+                <summary data-i18n="vid_alt_summary">Alternativa: usar YouTube / MP4 local ou copiar comando manual</summary>
+                <div style="margin-top:8px;">
+                  <div class="vod-input-row">
+                    <input type="text" class="vod-input" id="vodUrlInput" placeholder="Cole link do YouTube da partida..." autocomplete="off" />
+                    <button class="sim-btn" style="flex:0 0 auto;" id="vodLoadUrlBtn" data-i18n="vid_load">Carregar</button>
+                    <label class="sim-btn vod-file-btn" title="Abrir arquivo de video local (.mp4 / .webm)">
+                      <span data-i18n="vid_local">📂 MP4</span>
+                      <input type="file" id="vodFileInput" accept="video/*" style="display:none;" />
+                    </label>
+                  </div>
+                  <div class="vod-sync-bar">
+                    <button class="sim-btn" id="vodSyncNowBtn" data-i18n="vid_sync_now">🔗 Sincronizar VOD</button>
+                    <button class="sim-btn" style="flex:0 0 auto;" id="vodNudgeMinus">-1s</button>
+                    <button class="sim-btn" style="flex:0 0 auto;" id="vodNudgePlus">+1s</button>
+                    <span class="mono" id="vodSyncStatus" style="font-size:11px;color:var(--text-muted);">Off</span>
+                  </div>
+                  <div class="cs2-pov-row">
+                    <select class="match-select" id="cs2PovPlayerSelect" style="flex:1;max-width:none;"></select>
+                    <span class="mono" id="cs2TickBadge" style="font-size:11px;color:var(--ct);">Tick 0</span>
+                    <button class="sim-btn" style="flex:0 0 auto;" id="copyCs2FullBtn" data-i18n="vid_copy_full">📋 Demo</button>
+                    <button class="sim-btn" style="flex:0 0 auto;" id="copyCs2JumpBtn" data-i18n="vid_copy_jump">⏩ Tick</button>
+                  </div>
+                </div>
+              </details>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- VIEW 3: HEATMAPS -->
+    <section class="view-panel" id="view-heatmaps">
+      <div class="cinema-grid">
+        <div class="card">
+          <div class="card-header">
+            <div class="pill-group" id="heatModePills">
+              <button class="pill active" data-hmode="positions">Posicionamento (Presença)</button>
+              <button class="pill" data-hmode="deaths">Mortes sofridas</button>
+              <button class="pill" data-hmode="kills">Abates realizados</button>
+              <button class="pill" data-hmode="first_kills">Opening Duels (1st Kill)</button>
+            </div>
+            <div class="pill-group">
+              <button class="pill active" id="toggleHeatPoints">Pontos</button>
+              <button class="pill active" id="toggleHeatThermal">Mapa Térmico</button>
+            </div>
+          </div>
+
+          <div class="radar-stage" id="heatRadarStage">
+            <canvas id="heatCanvas" width="768" height="768"></canvas>
+            <div class="canvas-tooltip" id="heatTooltip"></div>
+          </div>
+        </div>
+
+        <div>
+          <div class="card">
+            <div class="card-header">
+              <div class="card-title">Concentração por Callout</div>
+              <span class="card-sub" id="heatTotalLabel">0 eventos</span>
+            </div>
+            <div class="bar-list" id="heatCalloutBars"></div>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <div class="card-title">Eventos na Janela</div>
+            </div>
+            <div class="scroll-box">
+              <table class="data-table">
+                <thead>
+                  <tr><th>R</th><th>s</th><th>Callout</th><th>Atacante → Vítima</th><th>Arma</th></tr>
+                </thead>
+                <tbody id="heatEventTable"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- VIEW 4: UTILITY LAB -->
+    <section class="view-panel" id="view-utility">
+      <div class="cinema-grid">
+        <div class="card">
+          <div class="card-header">
+            <div class="pill-group" id="utilTypePills">
+              <button class="pill active" data-utype="smoke"><span class="nade-dot" style="background:#cbd5e1;"></span>Smoke</button>
+              <button class="pill active" data-utype="molotov"><span class="nade-dot" style="background:#f97316;"></span>Molotov</button>
+              <button class="pill active" data-utype="flashbang"><span class="nade-dot" style="background:#facc15;"></span>Flash</button>
+              <button class="pill active" data-utype="he"><span class="nade-dot" style="background:#ef4444;"></span>HE</button>
+            </div>
+            <div class="pill-group">
+              <button class="pill active" id="toggleUtilDensity">Densidade Térmica</button>
+            </div>
+          </div>
+
+          <div class="radar-stage" id="utilRadarStage">
+            <canvas id="utilCanvas" width="768" height="768"></canvas>
+            <div class="canvas-tooltip" id="utilTooltip"></div>
+          </div>
+        </div>
+
+        <div>
+          <div class="card">
+            <div class="card-header">
+              <div class="card-title">Impacto Real das Granadas</div>
+              <span class="card-sub" id="utilTotalLabel">0 granadas</span>
+            </div>
+            <div class="kpi-strip" style="grid-template-columns:repeat(3,1fr);margin-bottom:12px;" id="utilImpactGrid"></div>
+            <div class="kpi-strip" style="grid-template-columns:repeat(2,1fr);margin-bottom:0;" id="utilCountsGrid"></div>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <div class="card-title">Top Callouts & Timing Médio</div>
+              <span class="card-sub">Onde e quando o time gasta utility</span>
+            </div>
+            <div class="scroll-box">
+              <table class="data-table">
+                <thead>
+                  <tr><th>Callout</th><th>Granada</th><th>Qtd</th><th>Média</th><th>Jogadores</th></tr>
+                </thead>
+                <tbody id="utilSummaryTable"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- COPILOT DRAWER: PRESENTE (O PROFESSOR / MODO BAD FALLEN) -->
+  <aside class="copilot-drawer" id="copilotDrawer">
+    <div class="drawer-header">
+      <div style="display:flex;align-items:center;gap:11px;">
+        <img class="avatar-lg" id="drawerAvatar" src="/static/assets/avatar-professor.jpg?v=2" alt="Avatar" />
+        <div class="drawer-title-wrap">
+          <span class="drawer-title" id="drawerTitle">IGLab | O Professor</span>
+          <span class="drawer-sub" data-i18n="drawer_sub">Assistente Tático • 100% Privado</span>
+        </div>
+      </div>
+      <button class="drawer-close" id="closeCopilotBtn" title="Fechar">✕</button>
+    </div>
+
+    <div class="drawer-persona-bar">
+      <span class="filter-label">Persona</span>
+      <div class="pill-group" id="drawerPersonaPills">
+        <button class="pill active" data-persona="professor">🎓 O Professor</button>
+        <button class="pill" data-persona="bad_fallen">🔥 Modo Bad FalleN</button>
+      </div>
+    </div>
+
+    <div class="drawer-prompts" id="quickPrompts">
+      <span class="filter-label">Perguntas rápidas (1 clique)</span>
+      <button class="prompt-chip" data-q="Onde estamos sofrendo mais baixas nos primeiros 30s em gun rounds e o que o playbook diz para corrigir?">
+        🎯 Onde estamos sofrendo mais baixas nos 30s iniciais (Gun Rounds)?
+      </button>
+      <button class="prompt-chip" data-q="Monta um anti-strat de 3 pontos para punir esse time e abre o round que prova o padrão.">
+        🔥 Anti-strat: como punir esse time nos rounds chave?
+      </button>
+      <button class="prompt-chip" data-q="Qual jogador tem mais mortes sem trade nesse mapa e em quais rounds aconteceu?">
+        👤 Qual jogador mais morre sem trade e em quais rounds?
+      </button>
+    </div>
+
+    <div class="drawer-messages" id="copilotMessages">
+      <div class="msg-ai-wrap">
+        <img class="msg-avatar" src="/static/assets/avatar-professor.jpg?v=2" alt="O Professor" />
+        <div class="msg msg-ai" style="flex:1;" id="welcomeAiMsg">
+          <b>Presente!</b> Pergunte direto o que quer ver que eu respondo no ponto e ja separo os clipes no <b>Replay 2D</b>.
+        </div>
+      </div>
+    </div>
+
+    <form class="drawer-input-bar" id="copilotForm">
+      <input type="text" class="drawer-input" id="copilotInput" placeholder="Pergunte sobre Banana, trades, 5v4, utility..." autocomplete="off" />
+      <button type="submit" class="play-btn" style="min-width:74px;padding:8px 12px;">Enviar</button>
+    </form>
+  </aside>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>

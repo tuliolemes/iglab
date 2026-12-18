@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>IGLab Scouting Sheet (A4 Paisagem)</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@600;700&family=Space+Grotesk:wght@700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/static/dossier-print.css" />
+</head>
+<body>
+  <!-- Preview Controls (hidden in PDF) -->
+  <div class="toolbar-no-print">
+    <div class="tb-group">
+      <div class="tb-pill-group" id="themeToggle">
+        <button class="tb-pill active" data-theme="dark">Tactical Dark (Discord / iPad)</button>
+        <button class="tb-pill" data-theme="light">Print Light (Papel LAN)</button>
+      </div>
+      <div class="tb-pill-group" id="modeToggle">
+        <button class="tb-pill active" data-persp="meu_time">O Professor (Coach)</button>
+        <button class="tb-pill" data-persp="adversario">Bad FalleN (Anti-Strat)</button>
+      </div>
+      <div class="tb-pill-group" id="langToggle">
+        <button class="tb-pill active" data-lang="pt">PT-BR</button>
+        <button class="tb-pill" data-lang="en">EN</button>
+      </div>
+    </div>
+    <button class="tb-print-btn" id="printNowBtn">🖨️ Salvar PDF / Imprimir (A4 Paisagem)</button>
+  </div>
+
+  <!-- Hard-Locked 1-Page A4 Landscape Sheet -->
+  <main class="sheet" id="scoutingSheet">
+    <!-- Band 1: Header -->
+    <header class="sh-header">
+      <div class="sh-brand">
+        <div class="sh-logo">IG</div>
+        <div>
+          <div class="sh-title" id="shTitle">IGLab Scouting Sheet</div>
+          <div class="sh-match-sub" id="shSub">Carregando partida...</div>
+        </div>
+      </div>
+      <div class="sh-badges" id="shBadges"></div>
+    </header>
+
+    <!-- Band 2: Macro Strip -->
+    <section class="sh-kpis" id="shKpis"></section>
+
+    <!-- Band 3: 3 Game Rules + 2 High-DPI Mini-Radars -->
+    <section class="sh-mid">
+      <div class="panel">
+        <div class="panel-head">
+          <div class="panel-title" id="lblRulesTitle">3 Regras do Jogo</div>
+          <div class="panel-sub" id="lblRulesSub">Calls diretas</div>
+        </div>
+        <div class="rules-stack" id="shRules"></div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-head">
+          <div class="panel-title" id="lblRadarTitle">Radar Tatico Comparativo (Default 20s + Granadas 0-35s)</div>
+          <div class="panel-sub" id="lblRadarSub">CT vs TR</div>
+        </div>
+        <div class="radars-duo">
+          <div class="radar-card">
+            <div class="radar-label">
+              <span style="color:var(--ct);" id="lblCtRadar">DEFAULT CT (20s)</span>
+              <span id="ctSetupSummary" style="color:var(--text-sec);"></span>
+            </div>
+            <div class="radar-img-frame"><img id="ctRadarImg" alt="CT Default Radar" /></div>
+          </div>
+          <div class="radar-card">
+            <div class="radar-label">
+              <span style="color:var(--t);" id="lblTRadar">DEFAULT TR (20s)</span>
+              <span id="tSetupSummary" style="color:var(--text-sec);"></span>
+            </div>
+            <div class="radar-img-frame"><img id="tRadarImg" alt="T Default Radar" /></div>
+          </div>
+        </div>
+        <div class="radar-legend" id="shLegend">
+          <span><i class="leg-dot" style="background:#38bdf8;"></i>CT Default</span>
+          <span><i class="leg-dot" style="background:#f59e0b;"></i>TR Default</span>
+          <span><i class="leg-dot" style="background:#cbd5e1;"></i>Smoke (s)</span>
+          <span><i class="leg-dot" style="background:#f97316;"></i>Molotov (s)</span>
+          <span style="color:#f43f5e;font-weight:700;">✕ First Death</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- Band 4: Key Targets + Compact 7-Column Roster -->
+    <section class="sh-bot">
+      <div class="panel">
+        <div class="panel-head">
+          <div class="panel-title" id="lblTargetsTitle">Alvos Chave</div>
+          <div class="panel-sub" id="lblTargetsSub">Prioridade de duelo</div>
+        </div>
+        <div class="targets-stack" id="shTargets"></div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-head">
+          <div class="panel-title" id="lblRosterTitle">Raio-X do Quinteto</div>
+          <div class="panel-sub" id="lblRosterSub">ADR real, abertura e impacto de granadas</div>
+        </div>
+        <table class="roster-tbl">
+          <thead>
+            <tr id="shRosterHead"></tr>
+          </thead>
+          <tbody id="shRosterBody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- Band 5: Footer -->
+    <footer class="sh-footer">
+      <span>IGLab Tactical Scouting Sheet</span>
+      <span id="shFooterMeta"></span>
+      <span id="shFooterConf">CONFIDENCIAL • PREPARACAO DE PARTIDA</span>
+    </footer>
+  </main>
+
+  <script src="/static/dossier-print.js"></script>
+</body>
+</html>
