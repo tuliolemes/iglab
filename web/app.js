@@ -2024,7 +2024,7 @@ function replayLoop(ts) {
   if (state.replayPlaying) requestAnimationFrame(replayLoop);
 }
 
-function startReplay() {
+function startReplay({ seekCs2 = false } = {}) {
   if (!state.replayData) return;
   const restarted = state.replayTime >= state.replayData.maxTime;
   if (restarted) state.replayTime = 0;
@@ -2032,8 +2032,13 @@ function startReplay() {
   document.getElementById("replayPlayBtn").textContent = "⏸ Pause";
   syncVodToReplay(true);
   if (state.cs2.connected && state.cs2.autoSync) {
-    // Retoma imediatamente sem causar novo skip (so envia tick se reiniciou do fim)
-    setCs2Playback(true, restarted ? currentCs2Tick() : null);
+    if (restarted || seekCs2) {
+      // Pula o CS2 para o ponto atual do radar mantendo o POV escolhido
+      syncCs2Tick(true);
+    } else {
+      // Retoma imediatamente sem causar novo pulo
+      setCs2Playback(true, null);
+    }
   }
   requestAnimationFrame(replayLoop);
 }
@@ -3039,7 +3044,8 @@ async function jumpToClipAction(action) {
     state.zoom.ty = CANVAS_PX / 2 - py * zScale;
   }
   renderReplayFrame();
-  startReplay();
+  // O selectReplayRound levou o CS2 ao inicio do round; aqui ele pula para o momento do lance
+  startReplay({ seekCs2: true });
 }
 
 async function sendCopilotQuestion(question) {

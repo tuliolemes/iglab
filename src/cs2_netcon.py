@@ -48,6 +48,7 @@ SPEC_MODE_ROAMING = 4
 
 # Tempo maximo esperando o CS2 terminar de pular para o tick pedido
 SKIP_TIMEOUT_SEC = 10.0
+_SKIP_DONE_RE = re.compile(r"Demo Skipping finished at tick (\d+)")
 
 
 def _sanitize_arg(text: str) -> str:
@@ -74,6 +75,11 @@ class CS2NetConClient:
         self._lock = threading.Lock()
         self._last_demo: str | None = None
         self._seq: int = 0
+        # Pulo em andamento: {"seq": int, "playing": bool}. Play/Pause clicado durante o
+        # pulo so muda como ele termina, sem cancelar o POV pendente.
+        self._pending: dict[str, Any] | None = None
+        self._pending_lock = threading.Lock()
+        self._last_skip_done = True
 
     def _offline(self, exc: OSError) -> dict[str, Any]:
         return {
@@ -124,6 +130,9 @@ class CS2NetConClient:
 
     def load_demo(self, demo_path: Path) -> dict[str, Any]:
         self._seq += 1
+        with self._pending_lock:
+            self._pending = None
+            self._last_skip_done = True
         posix_path = demo_path.resolve().as_posix()
         res = self.send([f'playdemo "{posix_path}"'])
         if res.get("ok"):
@@ -154,23 +163,18 @@ class CS2NetConClient:
         first.append(f"demo_gototick {target_tick}")
         first.append("demo_resume")
 
-        after: list[str] = []
-        spec = _spec_cmds(player_name)
-        if playing is False:
-            after.append("demo_pause")
-            after.extend(spec)
-            if spec:
-                # Avanca 1 tick para o CS2 aplicar e desenhar o POV com a demo pausada
-                after.append("demo_step_tick 1")
-        else:
-            after.extend(spec)
-
         try:
             sock = socket.create_connection((self.host, self.port), timeout=self.timeout)
             sock.settimeout(0.35)
             sock.sendall(("\r\n".join(first) + "\r\n").encode("utf-8"))
         except OSError as exc:
             return self._offline(exc)
+
+        with self._pending_lock:
+            self._pending = {"seq": my_seq, "playing": playing is not False, "spec": _spec_cmds(player_name)}
+            # Se o pulo anterior ainda nao terminou, o CS2 so anuncia este depois dele
+            queued = not self._last_skip_done
+            self._last_skip_done = False
 
         def _wait_skip_then_apply() -> None:
             start = time.monotonic()
@@ -180,7 +184,7 @@ class CS2NetConClient:
             try:
                 while time.monotonic() < deadline and self._seq == my_seq:
                     # Pulo para o tick atual: o CS2 nao anuncia nada, entao segue direto
-                    if not saw_skip and time.monotonic() - start > 0.6:
+                    if not saw_skip and not queued and time.monotonic() - start > 0.6:
                         break
                     try:
                         chunk = sock.recv(4096)
@@ -188,7 +192,10 @@ class CS2NetConClient:
                             break
                         buf = (buf + chunk.decode("utf-8", errors="ignore"))[-8192:]
                         saw_skip = saw_skip or "Demo Skipping" in buf
-                        if "Demo Skipping finished" in buf:
+                        # O CS2 enfileira pulos seguidos: so vale o "finished" do tick pedido,
+                        # nao o de um pulo anterior (ex.: inicio do round antes do lance)
+                        done = [int(n) for n in _SKIP_DONE_RE.findall(buf)]
+                        if any(abs(n - target_tick) <= 2 for n in done):
                             break
                     except socket.timeout:
                         continue
@@ -199,18 +206,46 @@ class CS2NetConClient:
                     sock.close()
                 except OSError:
                     pass
-            # Se outro comando chegou depois, ele assume o controle.
+            if self._seq == my_seq:
+                self._last_skip_done = True
+            # Um pulo mais novo assume o controle. O estado final (play/pause e POV) e lido
+            # agora, porque o usuario pode ter clicado em Play/Pause ou num jogador durante o pulo.
+            with self._pending_lock:
+                pend = self._pending if self._pending and self._pending["seq"] == my_seq else None
+                if pend:
+                    self._pending = None
+            if pend is None or self._seq != my_seq:
+                return
+            spec = pend["spec"]
+            if pend["playing"]:
+                after = [*spec]
+            else:
+                after = ["demo_pause", *spec]
+                if spec:
+                    # Avanca 1 tick para o CS2 aplicar e desenhar o POV com a demo pausada
+                    after.append("demo_step_tick 1")
             # Precisa ser numa conexao nova: na mesma conexao do pulo o CS2 ignora os comandos.
-            if self._seq == my_seq and after:
+            if after:
                 self.send(after)
 
         threading.Thread(target=_wait_skip_then_apply, daemon=True).start()
-        return {"ok": True, "connected": True, "sent": first + after, "error": None}
+        return {"ok": True, "connected": True, "sent": first, "error": None}
+
+    def _update_pending(self, **changes: Any) -> bool:
+        """Se ha um pulo em andamento, guarda a mudanca para aplicar no fim dele."""
+        with self._pending_lock:
+            if self._pending is None or self._pending["seq"] != self._seq:
+                return False
+            self._pending.update(changes)
+            return True
 
     def spec_player(self, player_name: str, first_person: bool = True, paused: bool = False) -> dict[str, Any]:
         cmds = _spec_cmds(player_name, first_person)
         if not cmds:
             return {"ok": False, "connected": True, "sent": [], "error": "Jogador invalido"}
+        # Durante um pulo o CS2 zera a camera no fim dele; o POV vai junto com o fim do pulo
+        if self._update_pending(spec=cmds):
+            return {"ok": True, "connected": True, "sent": [], "error": None}
         # Com a demo pausada o CS2 so aplica a troca de camera quando roda 1 tick
         if paused:
             cmds.append("demo_step_tick 1")
@@ -219,13 +254,15 @@ class CS2NetConClient:
     def set_playback(self, playing: bool, speed: float | None = None, tick: int | None = None) -> dict[str, Any]:
         if tick is not None:
             return self.goto_tick(tick, playing=playing, speed=speed)
-        self._seq += 1
         cmds: list[str] = []
         if speed is not None:
             spd = max(0.25, min(4.0, float(speed)))
             cmds.append(f"demo_timescale {spd:.2f}")
-        cmds.append("demo_resume" if playing else "demo_pause")
-        return self.send(cmds)
+        # Pausar no meio de um pulo faria o CS2 parar o pulo pela metade;
+        # entao so muda como o pulo termina
+        if not self._update_pending(playing=playing):
+            cmds.append("demo_resume" if playing else "demo_pause")
+        return self.send(cmds) if cmds else {"ok": True, "connected": True, "sent": [], "error": None}
 
     def set_camera(self, mode: str, paused: bool = False) -> dict[str, Any]:
         mode_map = {
