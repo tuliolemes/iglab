@@ -29,7 +29,7 @@ const state = {
   replayLayers: { fov: true, trails: true, pathsAhead: true, names: true, utility: true, killLines: true },
   zoom: { scale: 1, tx: 0, ty: 0, dragging: false, startX: 0, startY: 0 },
   draw: { tool: "pan", color: "#38bdf8", shapes: [], active: null, drag: null, hoveredIdx: -1, hoverMode: null },
-  replayRightTab: "killfeed",
+  replayRightTab: "video",
   similarCategory: "opening",
   similarFocusSide: "T",
   similarScope: "all",
@@ -1000,6 +1000,7 @@ async function renderCoachRadar() {
    VIEW 2: 2D REPLAY (60 FPS + ZOOM/PAN + CLICK-TO-JUMP FEED)
    ============================================================ */
 async function loadReplayView() {
+  checkCs2Status(false);
   if (!state.rounds.length) {
     const res = await fetch(`/api/rounds?map_name=${encodeURIComponent(state.map)}&match_id=${encodeURIComponent(state.matchId)}`);
     const data = await res.json();

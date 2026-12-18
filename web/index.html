@@ -231,8 +231,18 @@
 
     <!-- VIEW 2: 2D REPLAY (60 FPS) -->
     <section class="view-panel" id="view-replay">
-      <div class="cinema-grid">
-        <div class="card">
+      <!-- BARRA COMPACTA DE ROUNDS NO TOPO (LARGURA TOTAL) -->
+      <div class="card replay-rounds-bar">
+        <div class="replay-rounds-head">
+          <div class="card-title" style="font-size:13px;">Rounds da Partida</div>
+          <span class="card-sub">Barra azul = CT • Âmbar = T</span>
+        </div>
+        <div class="round-grid round-grid-strip" id="roundGrid"></div>
+      </div>
+
+      <!-- PAINEIS ALINHADOS 50/50 (RADAR 2D | VIDEO POV) -->
+      <div class="replay-split-grid">
+        <div class="card replay-pane-card">
           <div class="replay-hud">
             <div class="hud-team">
               <span class="hud-team-name kf-ct" id="hudCtName">CT</span>
@@ -303,135 +313,124 @@
           </div>
         </div>
 
-        <div>
-          <div class="card">
-            <div class="card-header">
-              <div class="card-title">Rounds da Partida</div>
-              <span class="card-sub">Barra azul = CT • Âmbar = T</span>
+        <div class="card replay-pane-card">
+          <div class="card-header" style="margin-bottom:10px;">
+            <div class="pill-group" id="replayRightTabs">
+              <button class="pill active" data-rtab="video" data-i18n="vid_tab">Vídeo / POV</button>
+              <button class="pill" data-rtab="similar"><span data-i18n="sim_tab_plays">Jogadas Similares</span> <span class="sim-tab-count" id="simCountBadge">0</span></button>
+              <button class="pill" data-rtab="killfeed" data-i18n="sim_tab_kf">Kill Feed</button>
             </div>
-            <div class="round-grid" id="roundGrid"></div>
+            <span class="card-sub" id="replayRightSub">Assista o POV ao vivo ou VOD sincronizado</span>
           </div>
 
-          <div class="card">
-            <div class="card-header" style="margin-bottom:10px;">
-              <div class="pill-group" id="replayRightTabs">
-                <button class="pill active" data-rtab="killfeed" data-i18n="sim_tab_kf">Kill Feed</button>
-                <button class="pill" data-rtab="similar"><span data-i18n="sim_tab_plays">Jogadas Similares</span> <span class="sim-tab-count" id="simCountBadge">0</span></button>
-                <button class="pill" data-rtab="video" data-i18n="vid_tab">Vídeo / POV</button>
+          <div id="replayVideoPane">
+            <!-- LIVE CS2 NETCON + 60 FPS WINDOW MIRROR -->
+            <div class="cs2-live-bar">
+              <div class="cs2-status-pill" id="cs2StatusPill">
+                <span class="cs2-dot" id="cs2StatusDot"></span>
+                <span id="cs2StatusText" data-i18n="cs2_offline">CS2 Offline</span>
               </div>
-              <span class="card-sub" id="replayRightSub">Clique em um lance para pular (-2s)</span>
+              <div style="display:flex;gap:5px;flex-wrap:wrap;">
+                <button class="sim-btn" style="flex:0 0 auto;" id="cs2ConnectBtn" data-i18n="cs2_connect">🔌 Conectar CS2</button>
+                <button class="sim-btn" style="flex:0 0 auto;" id="cs2LoadDemoBtn" data-i18n="cs2_load_demo">▶ Carregar Demo</button>
+                <button class="sim-btn" style="flex:0 0 auto;" id="cs2MirrorBtn" data-i18n="cs2_mirror_on">📺 Espelhar CS2</button>
+              </div>
             </div>
 
-            <div id="replayKillFeedPane">
-              <div class="killfeed-list" id="replayKillFeed"></div>
+            <div class="vod-stage" id="vodStage">
+              <div class="vod-placeholder" id="vodPlaceholder" data-i18n="cs2_placeholder">
+                Clique em "📺 Espelhar CS2" e selecione a janela do CS2 para ver o video em 60 FPS lado a lado com o Radar 2D.
+              </div>
+              <video id="cs2LiveStream" autoplay playsinline muted style="display:none;width:100%;height:100%;object-fit:contain;background:#000;"></video>
+              <video id="vodLocalPlayer" controls style="display:none;width:100%;height:100%;border-radius:8px;background:#000;"></video>
+              <iframe id="vodYoutubeFrame" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen style="display:none;width:100%;height:100%;border:0;border-radius:8px;"></iframe>
             </div>
 
-            <div id="replaySimilarPane" style="display:none;">
-              <div class="sim-cat-row">
-                <div class="pill-group" id="simCategoryPills">
-                  <button class="pill active" data-scat="opening" data-i18n="sim_cat_opening">Abertura</button>
-                  <button class="pill" data-scat="execute" data-i18n="sim_cat_execute">Execução</button>
-                  <button class="pill" data-scat="defense" data-i18n="sim_cat_defense">Defesa</button>
-                  <button class="pill" data-scat="retake" data-i18n="sim_cat_retake">Retake</button>
-                </div>
-              </div>
-              <div class="sim-controls">
-                <div class="pill-group" id="simSidePills">
-                  <button class="pill active" data-sside="T" data-i18n="sim_side_t">Ataque (T)</button>
-                  <button class="pill" data-sside="CT" data-i18n="sim_side_ct">Defesa (CT)</button>
-                </div>
-                <div class="pill-group" id="simScopePills">
-                  <button class="pill active" data-sscope="all" data-i18n="sim_scope_all">Todos</button>
-                  <button class="pill" data-sscope="same_team" data-i18n="sim_scope_same">Mesmo time</button>
-                  <button class="pill" data-sscope="other_teams" data-i18n="sim_scope_other">Outros times</button>
-                </div>
-              </div>
-              <div class="sim-summary-bar" id="simSummaryBar"></div>
-              <div class="sim-list" id="similarPlaysList"></div>
+            <!-- 10-PLAYER POV SWITCHER -->
+            <div class="cs2-pov-header">
+              <span class="cs2-pov-title" data-i18n="cs2_players_title">🎥 Trocar POV dos Jogadores (ou clique no Radar 2D)</span>
+              <label class="cs2-autosync-lbl">
+                <input type="checkbox" id="cs2AutoSyncChk" checked />
+                <span data-i18n="cs2_autosync">Auto-Sync</span>
+              </label>
+            </div>
+            <div class="cs2-player-grid" id="cs2PlayerGrid"></div>
+
+            <!-- CAMERA & TICK CONTROLS -->
+            <div class="cs2-cam-bar">
+              <button class="sim-btn" data-cs2cam="in_eye">👁️ 1ª Pessoa</button>
+              <button class="sim-btn" data-cs2cam="free">🎥 Livre</button>
+              <button class="sim-btn" data-cs2cam="xray_on">🩻 X-Ray ON</button>
+              <button class="sim-btn" data-cs2cam="xray_off">X-Ray OFF</button>
+              <button class="sim-btn" id="cs2ResyncTickBtn">⏩ Sync Tick</button>
             </div>
 
-            <div id="replayVideoPane" style="display:none;">
-              <!-- LIVE CS2 NETCON + 60 FPS WINDOW MIRROR -->
-              <div class="cs2-live-bar">
-                <div class="cs2-status-pill" id="cs2StatusPill">
-                  <span class="cs2-dot" id="cs2StatusDot"></span>
-                  <span id="cs2StatusText" data-i18n="cs2_offline">CS2 Offline</span>
-                </div>
-                <div style="display:flex;gap:5px;flex-wrap:wrap;">
-                  <button class="sim-btn" style="flex:0 0 auto;" id="cs2ConnectBtn" data-i18n="cs2_connect">🔌 Conectar CS2</button>
-                  <button class="sim-btn" style="flex:0 0 auto;" id="cs2LoadDemoBtn" data-i18n="cs2_load_demo">▶ Carregar Demo</button>
-                  <button class="sim-btn" style="flex:0 0 auto;" id="cs2MirrorBtn" data-i18n="cs2_mirror_on">📺 Espelhar CS2</button>
-                  <button class="sim-btn" style="flex:0 0 auto;" id="cs2SplitBtn" title="Expandir lado a lado 50/50">↔ 50/50</button>
-                </div>
+            <!-- 1-TIME STEAM LAUNCH OPTIONS GUIDE (AUTO-HIDES WHEN CONNECTED) -->
+            <div class="cs2-setup-box" id="cs2SetupBox">
+              <div class="cs2-setup-head">
+                <span data-i18n="cs2_setup_title">⚙️ Configuracao no CS2 Windows (Steam → Propriedades → DLC Workshop Tools + Inicializacao)</span>
+                <button class="sim-btn" style="flex:0 0 auto;padding:3px 8px;" id="copySteamFlagsBtn">📋 Copiar</button>
               </div>
-
-              <div class="vod-stage" id="vodStage">
-                <div class="vod-placeholder" id="vodPlaceholder" data-i18n="cs2_placeholder">
-                  Clique em "📺 Espelhar CS2" e selecione a janela do CS2 para ver o video em 60 FPS lado a lado com o Radar 2D.
-                </div>
-                <video id="cs2LiveStream" autoplay playsinline muted style="display:none;width:100%;height:100%;object-fit:contain;background:#000;"></video>
-                <video id="vodLocalPlayer" controls style="display:none;width:100%;height:100%;border-radius:8px;background:#000;"></video>
-                <iframe id="vodYoutubeFrame" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen style="display:none;width:100%;height:100%;border:0;border-radius:8px;"></iframe>
+              <code class="cs2-flags-code" id="cs2FlagsCode">-tools -insecure -netconport 2121 -windowed -w 1280 -h 720</code>
+              <div class="cs2-pov-hint" style="margin-top:5px;" id="cs2SetupStatusMsg">
+                No Windows, o CS2 precisa da DLC gratuita Workshop Tools + <b>-tools -insecure</b> para abrir a porta 2121 (remova ao jogar partidas oficiais).
               </div>
-
-              <!-- 10-PLAYER POV SWITCHER -->
-              <div class="cs2-pov-header">
-                <span class="cs2-pov-title" data-i18n="cs2_players_title">🎥 Trocar POV dos Jogadores (ou clique no Radar 2D)</span>
-                <label class="cs2-autosync-lbl">
-                  <input type="checkbox" id="cs2AutoSyncChk" checked />
-                  <span data-i18n="cs2_autosync">Auto-Sync</span>
-                </label>
-              </div>
-              <div class="cs2-player-grid" id="cs2PlayerGrid"></div>
-
-              <!-- CAMERA & TICK CONTROLS -->
-              <div class="cs2-cam-bar">
-                <button class="sim-btn" data-cs2cam="in_eye">👁️ 1ª Pessoa</button>
-                <button class="sim-btn" data-cs2cam="free">🎥 Livre</button>
-                <button class="sim-btn" data-cs2cam="xray_on">🩻 X-Ray ON</button>
-                <button class="sim-btn" data-cs2cam="xray_off">X-Ray OFF</button>
-                <button class="sim-btn" id="cs2ResyncTickBtn">⏩ Sync Tick</button>
-              </div>
-
-              <!-- 1-TIME STEAM LAUNCH OPTIONS GUIDE (AUTO-HIDES WHEN CONNECTED) -->
-              <div class="cs2-setup-box" id="cs2SetupBox">
-                <div class="cs2-setup-head">
-                  <span data-i18n="cs2_setup_title">⚙️ Configuracao no CS2 Windows (Steam → Propriedades → DLC Workshop Tools + Inicializacao)</span>
-                  <button class="sim-btn" style="flex:0 0 auto;padding:3px 8px;" id="copySteamFlagsBtn">📋 Copiar</button>
-                </div>
-                <code class="cs2-flags-code" id="cs2FlagsCode">-tools -insecure -netconport 2121 -windowed -w 1280 -h 720</code>
-                <div class="cs2-pov-hint" style="margin-top:5px;" id="cs2SetupStatusMsg">
-                  No Windows, o CS2 precisa da DLC gratuita Workshop Tools + <b>-tools -insecure</b> para abrir a porta 2121 (remova ao jogar partidas oficiais).
-                </div>
-              </div>
-
-              <!-- COLLAPSIBLE ALTERNATIVE: YOUTUBE / MP4 VOD OR MANUAL CONSOLE -->
-              <details class="cs2-alt-details">
-                <summary data-i18n="vid_alt_summary">Alternativa: usar YouTube / MP4 local ou copiar comando manual</summary>
-                <div style="margin-top:8px;">
-                  <div class="vod-input-row">
-                    <input type="text" class="vod-input" id="vodUrlInput" placeholder="Cole link do YouTube da partida..." autocomplete="off" />
-                    <button class="sim-btn" style="flex:0 0 auto;" id="vodLoadUrlBtn" data-i18n="vid_load">Carregar</button>
-                    <label class="sim-btn vod-file-btn" title="Abrir arquivo de video local (.mp4 / .webm)">
-                      <span data-i18n="vid_local">📂 MP4</span>
-                      <input type="file" id="vodFileInput" accept="video/*" style="display:none;" />
-                    </label>
-                  </div>
-                  <div class="vod-sync-bar">
-                    <button class="sim-btn" id="vodSyncNowBtn" data-i18n="vid_sync_now">🔗 Sincronizar VOD</button>
-                    <button class="sim-btn" style="flex:0 0 auto;" id="vodNudgeMinus">-1s</button>
-                    <button class="sim-btn" style="flex:0 0 auto;" id="vodNudgePlus">+1s</button>
-                    <span class="mono" id="vodSyncStatus" style="font-size:11px;color:var(--text-muted);">Off</span>
-                  </div>
-                  <div class="cs2-pov-row">
-                    <select class="match-select" id="cs2PovPlayerSelect" style="flex:1;max-width:none;"></select>
-                    <span class="mono" id="cs2TickBadge" style="font-size:11px;color:var(--ct);">Tick 0</span>
-                    <button class="sim-btn" style="flex:0 0 auto;" id="copyCs2FullBtn" data-i18n="vid_copy_full">📋 Demo</button>
-                    <button class="sim-btn" style="flex:0 0 auto;" id="copyCs2JumpBtn" data-i18n="vid_copy_jump">⏩ Tick</button>
-                  </div>
-                </div>
-              </details>
             </div>
+
+            <!-- COLLAPSIBLE ALTERNATIVE: YOUTUBE / MP4 VOD OR MANUAL CONSOLE -->
+            <details class="cs2-alt-details">
+              <summary data-i18n="vid_alt_summary">Alternativa: usar YouTube / MP4 local ou copiar comando manual</summary>
+              <div style="margin-top:8px;">
+                <div class="vod-input-row">
+                  <input type="text" class="vod-input" id="vodUrlInput" placeholder="Cole link do YouTube da partida..." autocomplete="off" />
+                  <button class="sim-btn" style="flex:0 0 auto;" id="vodLoadUrlBtn" data-i18n="vid_load">Carregar</button>
+                  <label class="sim-btn vod-file-btn" title="Abrir arquivo de video local (.mp4 / .webm)">
+                    <span data-i18n="vid_local">📂 MP4</span>
+                    <input type="file" id="vodFileInput" accept="video/*" style="display:none;" />
+                  </label>
+                </div>
+                <div class="vod-sync-bar">
+                  <button class="sim-btn" id="vodSyncNowBtn" data-i18n="vid_sync_now">🔗 Sincronizar VOD</button>
+                  <button class="sim-btn" style="flex:0 0 auto;" id="vodNudgeMinus">-1s</button>
+                  <button class="sim-btn" style="flex:0 0 auto;" id="vodNudgePlus">+1s</button>
+                  <span class="mono" id="vodSyncStatus" style="font-size:11px;color:var(--text-muted);">Off</span>
+                </div>
+                <div class="cs2-pov-row">
+                  <select class="match-select" id="cs2PovPlayerSelect" style="flex:1;max-width:none;"></select>
+                  <span class="mono" id="cs2TickBadge" style="font-size:11px;color:var(--ct);">Tick 0</span>
+                  <button class="sim-btn" style="flex:0 0 auto;" id="copyCs2FullBtn" data-i18n="vid_copy_full">📋 Demo</button>
+                  <button class="sim-btn" style="flex:0 0 auto;" id="copyCs2JumpBtn" data-i18n="vid_copy_jump">⏩ Tick</button>
+                </div>
+              </div>
+            </details>
+          </div>
+
+          <div id="replaySimilarPane" style="display:none;">
+            <div class="sim-cat-row">
+              <div class="pill-group" id="simCategoryPills">
+                <button class="pill active" data-scat="opening" data-i18n="sim_cat_opening">Abertura</button>
+                <button class="pill" data-scat="execute" data-i18n="sim_cat_execute">Execução</button>
+                <button class="pill" data-scat="defense" data-i18n="sim_cat_defense">Defesa</button>
+                <button class="pill" data-scat="retake" data-i18n="sim_cat_retake">Retake</button>
+              </div>
+            </div>
+            <div class="sim-controls">
+              <div class="pill-group" id="simSidePills">
+                <button class="pill active" data-sside="T" data-i18n="sim_side_t">Ataque (T)</button>
+                <button class="pill" data-sside="CT" data-i18n="sim_side_ct">Defesa (CT)</button>
+              </div>
+              <div class="pill-group" id="simScopePills">
+                <button class="pill active" data-sscope="all" data-i18n="sim_scope_all">Todos</button>
+                <button class="pill" data-sscope="same_team" data-i18n="sim_scope_same">Mesmo time</button>
+                <button class="pill" data-sscope="other_teams" data-i18n="sim_scope_other">Outros times</button>
+              </div>
+            </div>
+            <div class="sim-summary-bar" id="simSummaryBar"></div>
+            <div class="sim-list" id="similarPlaysList"></div>
+          </div>
+
+          <div id="replayKillFeedPane" style="display:none;">
+            <div class="killfeed-list" id="replayKillFeed"></div>
           </div>
         </div>
       </div>

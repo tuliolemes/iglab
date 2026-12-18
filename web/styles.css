@@ -1562,8 +1562,45 @@ body.bad-fallen-mode .copilot-trigger {
 }
 
 /* CS2 Live NetCon + 60 FPS Mirror + 10-Player POV Switcher */
-#view-replay.split-50 .cinema-grid {
+.replay-rounds-bar {
+  padding: 12px 16px;
+  margin-bottom: 14px;
+}
+.replay-rounds-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 8px;
+}
+.round-grid-strip {
+  grid-template-columns: repeat(auto-fill, minmax(48px, 1fr));
+  gap: 5px;
+  margin-bottom: 0;
+}
+.replay-split-grid {
+  display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 16px;
+  align-items: stretch;
+}
+@media (max-width: 1120px) {
+  .replay-split-grid {
+    grid-template-columns: 1fr;
+  }
+}
+.replay-pane-card {
+  display: flex;
+  flex-direction: column;
+  margin-bottom: 0;
+  height: 100%;
+}
+.replay-pane-card .radar-stage {
+  max-width: 620px;
+}
+.replay-pane-card .killfeed-list,
+.replay-pane-card .sim-list {
+  max-height: 540px;
 }
 .cs2-live-bar {
   display: flex;
