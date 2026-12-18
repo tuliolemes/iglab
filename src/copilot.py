@@ -20,7 +20,7 @@ from typing import Any
 import duckdb
 
 from src.coach_insights import compute_coach_report
-from src.map_utils import load_map_meta
+from src.map_utils import CALLOUT_PT_MAP, load_map_meta, localize_callout
 
 PLAYBOOK_DIR = Path(__file__).resolve().parent.parent / "data" / "playbook"
 
@@ -182,8 +182,18 @@ def tool_find_matching_rounds(
     if untraded_only and deaths_only:
         conds.append("k.was_traded = FALSE")
     if callout_hint:
-        conds.append(f"LOWER({callout_expr}) LIKE ?")
-        params.append(f"%{callout_hint.lower()}%")
+        # O relatorio em PT traz o callout traduzido ("Entrada Lateral"), mas o banco guarda
+        # o nome original ("Side Entrance"): volta para os nomes originais antes de buscar
+        hint = callout_hint.strip().lower()
+        raws = [raw for raw, (pt, _g) in CALLOUT_PT_MAP.items() if pt.lower() == hint and raw.lower() != hint]
+        if raws:
+            marks = ", ".join("?" for _ in raws)
+            conds.append(f"(LOWER({callout_expr}) LIKE ? OR LOWER({callout_expr}) IN ({marks}))")
+            params.append(f"%{hint}%")
+            params.extend(r.lower() for r in raws)
+        else:
+            conds.append(f"LOWER({callout_expr}) LIKE ?")
+            params.append(f"%{hint}%")
     if player_hint:
         conds.append(f"LOWER({player_expr}) LIKE ?")
         params.append(f"%{player_hint.lower()}%")
@@ -282,6 +292,112 @@ def tool_utility_top(
     return df.to_dict(orient="records") if not df.empty else []
 
 
+def _build_plan(
+    team: str,
+    map_label: str,
+    callout_df: Any,
+    player_df: Any,
+    kpis: dict[str, Any],
+    util_top: list[dict[str, Any]],
+    mentioned_callout: str | None,
+    is_bad: bool,
+    en: bool,
+) -> tuple[str, str] | None:
+    """Plano de ate 3 pontos com os mesmos dados, do lado de cada persona.
+
+    Bad FalleN: IGL rival, cada ponto e um ataque.
+    O Professor: tecnico do time, cada ponto e como o rival vai punir e o ajuste.
+    """
+    points: list[str] = []
+
+    # 1. Area mais fraca (mais primeiras mortes / mortes, menor % de duelos)
+    if not callout_df.empty:
+        if mentioned_callout and (callout_df["callout"] == mentioned_callout).any():
+            c = callout_df[callout_df["callout"] == mentioned_callout].iloc[0]
+        else:
+            c = callout_df.sort_values(["first_deaths", "deaths", "duel_win_rate_pct"], ascending=[False, False, True]).iloc[0]
+        loss = 100 - float(c["duel_win_rate_pct"])
+        sec = float(c["avg_sec"])
+        d, ut = int(c["deaths"]), int(c["untraded_deaths"])
+        if is_bad:
+            points.append(
+                f"**Hit {c['callout']} (~{sec:.0f}s):** they lose **{loss:.0f}% of duels** there ({d}D, {ut} untraded). Pop-flash or fast split on {c['players']}."
+                if en else
+                f"**Ataque {c['callout']} (~{sec:.0f}s):** eles perdem **{loss:.0f}% dos duelos** ali ({d}D, {ut} sem trade). Pop-flash ou split rapido em cima de {c['players']}."
+            )
+        else:
+            points.append(
+                f"**{c['callout']} (~{sec:.0f}s):** we lose **{loss:.0f}% of duels** there ({d}D, {ut} untraded), the first place a rival will hit. Fix: support flash before {sec:.0f}s or give up the first contact and play for the trade."
+                if en else
+                f"**{c['callout']} (~{sec:.0f}s):** perdemos **{loss:.0f}% dos duelos** ali ({d}D, {ut} sem trade), e o primeiro lugar que o rival vai atacar. Ajuste: flash de suporte antes dos {sec:.0f}s ou ceda o primeiro contato e jogue pelo trade."
+            )
+
+    # 2. Jogador mais isolado (mais mortes sem trade)
+    if not player_df.empty:
+        p = player_df.sort_values(["untraded_deaths", "first_deaths"], ascending=False).iloc[0]
+        ut = int(p["untraded_deaths"])
+        if ut > 0:
+            if is_bad:
+                points.append(
+                    f"**Isolate {p['player_name']} at {p['top_callout']}:** {ut} deaths with no trade. Double-peek his timing, nobody is there to swap."
+                    if en else
+                    f"**Isole {p['player_name']} em {p['top_callout']}:** {ut} mortes sem trade. Double-peek no timing dele, ninguem chega para trocar."
+                )
+            else:
+                points.append(
+                    f"**{p['player_name']} alone at {p['top_callout']}:** {ut} untraded deaths, an easy target for a double-peek. Fix: keep a support close enough to trade."
+                    if en else
+                    f"**{p['player_name']} sozinho em {p['top_callout']}:** {ut} mortes sem trade, alvo facil de double-peek. Ajuste: deixe um suporte perto o bastante para trocar."
+                )
+
+    # 3. Granada previsivel (mesmo tipo, mesmo lugar, mesmo tempo)
+    if util_top:
+        u = util_top[0]
+        q, g, s = int(u["qtd"]), u["grenade_type"], u["avg_sec"]
+        cl = localize_callout(str(u["callout"]), "en" if en else "pt")
+        if is_bad:
+            points.append(
+                f"**Read their {g} at {cl}:** {q}x around ~{s}s. Turn away, let it pop and repeek right after."
+                if en else
+                f"**Leia a {g} deles em {cl}:** {q}x por volta dos ~{s}s. Vire o rosto, deixe estourar e repique logo depois."
+            )
+        else:
+            points.append(
+                f"**Predictable {g} at {cl}:** {q}x around ~{s}s, a rival can time the repeek. Fix: vary the timing or fake it."
+                if en else
+                f"**{str(g).capitalize()} previsivel em {cl}:** {q}x por volta dos ~{s}s, o rival consegue cronometrar o repique. Ajuste: varie o timing ou faca o fake."
+            )
+
+    if not points:
+        return None
+
+    trade = float(kpis.get("trade_rate", 0) or 0)
+    if is_bad:
+        headline = (
+            f"Plan to punish **{team}** on **{map_label}**:" if en else f"Plano para punir **{team}** em **{map_label}**:"
+        )
+        closing = (
+            (f"Their trade rate is only **{trade:.0f}%**: after the first kill, keep pushing." if en
+             else f"O trade deles e de so **{trade:.0f}%**: abriu o primeiro, continue empurrando.")
+            if trade < 35 else ""
+        )
+    else:
+        headline = (
+            f"How a rival will punish **{team}** on **{map_label}**, and how to close each gap:" if en
+            else f"Como um rival vai punir **{team}** em **{map_label}**, e como fechar cada brecha:"
+        )
+        closing = (
+            (f"Team trade rate is **{trade:.0f}%**, the goal is 35% or more." if en
+             else f"O trade do time esta em **{trade:.0f}%**, a meta e 35% ou mais.")
+            if trade < 35 else ""
+        )
+
+    body = "\n".join(f"{i}. {pt}" for i, pt in enumerate(points, 1))
+    if closing:
+        body += f"\n\n{closing}"
+    return headline, body
+
+
 def ask_professor_copilot(
     db_path: Path,
     question: str,
@@ -297,10 +413,15 @@ def ask_professor_copilot(
 ) -> dict[str, Any]:
     en = lang.lower().startswith("en")
     q_norm = _norm_text(question)
-    perspective = (
-        "adversario"
-        if (persona == "bad_fallen" or "anti-strat" in q_norm or "antistrat" in q_norm or "punir" in q_norm or "explorar" in q_norm or "punish" in q_norm or "exploit" in q_norm)
-        else "meu_time"
+    # A perspectiva vem da persona: O Professor e o tecnico do time analisado (Meu Time);
+    # Bad FalleN e o IGL rival que quer punir esse time (Anti-Strat).
+    is_bad = persona == "bad_fallen"
+    perspective = "adversario" if is_bad else "meu_time"
+    # Pedido de anti-strat ou de plano: as duas personas montam ate 3 pontos,
+    # cada uma do seu lado (atacar x se proteger)
+    wants_plan = any(
+        k in q_norm
+        for k in ("anti-strat", "antistrat", "punir", "explorar", "punish", "exploit", "pontos", "points", "plano", "plan")
     )
 
     eff_buy = buy_filter
@@ -354,13 +475,12 @@ def ask_professor_copilot(
     # Classifica intenção principal
     ask_trade_player = any(k in q_norm for k in ("trade", "sem trade", "isolad", "jogador", "quem mais", "expost")) or mentioned_player is not None
     ask_utility = any(k in q_norm for k in ("granada", "smoke", "molotov", "flash", "utility", "utilitaria", "timing"))
-    ask_antistrat = perspective == "adversario"
 
     # 2. Busca rounds reais (ui_actions) no DuckDB
     ui_actions: list[dict[str, Any]] = []
     rag_query = question
 
-    if ask_trade_player:
+    if ask_trade_player and not wants_plan:
         target_player = mentioned_player
         if not target_player and not player_df.empty:
             target_player = str(player_df.sort_values(["untraded_deaths", "first_deaths"], ascending=False).iloc[0]["player_name"])
@@ -398,14 +518,16 @@ def ask_professor_copilot(
     playbook_refs = retrieve_playbook(rag_query, map_name, top_k=2)
 
     # 4. Síntese curta e direta (português natural ou inglês, sem travessões)
-    is_bad = persona == "bad_fallen"
     map_label = map_name.replace("de_", "").upper()
     if en:
         buy_label = {"Todos": "All rounds", "gun_rounds": "Gun Rounds", "pistol": "Pistols", "eco_force": "Eco/Force"}.get(eff_buy, eff_buy)
     else:
         buy_label = {"Todos": "Todos os rounds", "gun_rounds": "Gun Rounds", "pistol": "Pistols", "eco_force": "Eco/Force"}.get(eff_buy, eff_buy)
 
-    if ask_trade_player and not player_df.empty:
+    plan = _build_plan(team, map_label, callout_df, player_df, kpis, util_top, mentioned_callout, is_bad, en) if wants_plan else None
+    if plan:
+        headline, short_action = plan
+    elif ask_trade_player and not player_df.empty:
         p_row = (
             player_df[player_df["player_name"] == mentioned_player].iloc[0]
             if mentioned_player and (player_df["player_name"] == mentioned_player).any()
@@ -438,7 +560,7 @@ def ask_professor_copilot(
             else callout_df.sort_values(["first_deaths", "deaths", "duel_win_rate_pct"], ascending=[False, False, True]).iloc[0]
         )
         if en:
-            if is_bad or ask_antistrat:
+            if is_bad:
                 headline = (
                     f"Attack **{c_row['callout']}** (~{c_row['avg_sec']:.0f}s): **{team}** loses "
                     f"**{100 - c_row['duel_win_rate_pct']:.0f}% of duels** there ({int(c_row['deaths'])}D, {int(c_row['untraded_deaths'])} untraded)."
@@ -451,7 +573,7 @@ def ask_professor_copilot(
                 )
                 short_action = f"Adjust **{c_row['callout']}** with a support flash before {c_row['avg_sec']:.0f}s or concede early space for trades."
         else:
-            if is_bad or ask_antistrat:
+            if is_bad:
                 headline = (
                     f"Ataque **{c_row['callout']}** (~{c_row['avg_sec']:.0f}s): **{team}** perde "
                     f"**{100 - c_row['duel_win_rate_pct']:.0f}% dos duelos** ali ({int(c_row['deaths'])}D, {int(c_row['untraded_deaths'])} sem trade)."
@@ -485,7 +607,7 @@ def ask_professor_copilot(
             details_bullets.append(f"- **Utility:** {int(u0['qtd'])}x {u0['grenade_type']} at **{u0['callout']}** (~{u0['avg_sec']}s)")
         if playbook_refs:
             refs = ", ".join(f"**{r['title']}**" for r in playbook_refs)
-            details_bullets.append(f"- **Playbook:** {refs}")
+            details_bullets.append(f"- **{'Their protocol (what to expect)' if is_bad else 'Playbook'}:** {refs}")
     else:
         details_bullets = [
             f"- **Contexto:** {team}, {map_label} ({side}, {buy_label}, {eff_tmin}-{eff_tmax}s)",
@@ -500,7 +622,7 @@ def ask_professor_copilot(
             details_bullets.append(f"- **Granadas:** {int(u0['qtd'])}x {u0['grenade_type']} em **{u0['callout']}** (~{u0['avg_sec']}s)")
         if playbook_refs:
             refs = ", ".join(f"**{r['title']}**" for r in playbook_refs)
-            details_bullets.append(f"- **Playbook:** {refs}")
+            details_bullets.append(f"- **{'Protocolo deles (o que esperar)' if is_bad else 'Playbook'}:** {refs}")
 
     answer_md = f"{headline}\n\n{short_action}"
     details_md = "\n".join(details_bullets)
